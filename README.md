@@ -132,9 +132,31 @@ pairSource=auto
 `auto` (предупреждение в логе). Переключателя в UI нет — это
 настройка разработчика.
 
-> Текущее состояние: банк реализован (D7/D8), но ассет
-> `app/src/main/assets/pairs_bank_v1.json` появляется после полного
-> запуска скрипта D4 (`tools/generate_pair_bank.py`, нужен VPN + ключ).
+### Куда класть `pairs_bank_v1.json`
+
+Приложение читает банк **только из assets** — единственный путь:
+
+```
+app/src/main/assets/pairs_bank_v1.json
+```
+
+Скрипт D4 пишет результат в другое место (`debugging/`), поэтому
+после генерации банк нужно переложить в assets и пересобрать:
+
+```bash
+python tools\generate_pair_bank.py   # → debugging/pairs_bank_v1.json (нужны VPN + TMDB_API_KEY)
+copy debugging\pairs_bank_v1.json app\src\main\assets\pairs_bank_v1.json
+.\gradlew :app:assembleDebug         # банк шьётся в APK в момент сборки
+```
+
+Файл из assets шьётся в APK при сборке — после замены файла APK
+пересобрать, иначе приложение будет работать со старым банком.
+
+> Текущее состояние: в assets лежит **smoke-банк** (20 актёров,
+> глубина 2, 178 пар) — для проверки механики на телефоне. После
+> полного прогона скрипта (117 актёров) заменить файл на полный
+> (команда `copy` выше). Формат файла — контракт D4/D7:
+> `{version, pool, names, pairs}`; ключ TMDB в файл не попадает.
 > Без ассета `auto` и `bank` деградируют gracefully: `auto` — в онлайн
 > (без ошибки), `bank` — «Подходящей пары не найдено».
 

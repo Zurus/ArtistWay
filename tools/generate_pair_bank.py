@@ -27,7 +27,7 @@
   3. Множества ко-актёров. Для каждой упорядоченной пары (A, B) без
      общего фильма (d=1 — тривиальная, приложение её отбраковывает) с
      общим ко-актёром X — путь [fA, X, fB]. По одному пути на пару
-     (минимальные ID) — детерминированность. fA ≠ fB автоматически:
+     (минимальные ID) — детерминированность. fA != fB автоматически:
      равенство означало бы общий фильм (d=1).
 
 Фаза 2 (--depth3): для пар без d=2 — путь [f1, X, f2, Y, f3]:
@@ -47,12 +47,20 @@ JSON-объекта).
 
 Кэш: tools/.pair_bank_cache/ (gitignored) — сырые JSON-ответы;
 повторные прогоны почти бесплатны. Rate-limit: 50 запросов / 10 c.
+
+D10 (docs/debugging.md): отдельные ошибки TMDB НЕ прерывают прогон —
+проблемный актёр/фильм пропускается, ошибка пишется в лог (по умолчанию
+debugging/pair_bank_errors.log; ключа в логе нет), в конце — сводка
+пропущенных ID (тоже в лог). 404 — информация (stdout), не ошибка.
+Прерывают прогон: 401 (неверный ключ) либо 25 подряд ошибок (массовый
+сбой — проверь VPN). --error-log PATH — путь к логу ошибок.
 """
 
 import getpass
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -71,9 +79,12 @@ LANGUAGE = "en-US"
 
 CACHE_DIR = "tools/.pair_bank_cache"
 OUT_DEFAULT = "debugging/pairs_bank_v1.json"
+ERROR_LOG_DEFAULT = "debugging/pair_bank_errors.log"   # D10
 
 RATE_LIMIT = 50        # максимум запросов за RATE_WINDOW_S
 RATE_WINDOW_S = 10.0
+
+MASS_FAILURES = 25     # D10: столько ошибок подряд → массовый сбой → стоп
 
 D3_MIN_OVERLAP = 2     # фаза 2: мин. число фильмов пула, в которых есть X
 
@@ -124,6 +135,97 @@ class Stats:
 
     def elapsed_min(self) -> float:
         return (time.monotonic() - self.start) / 60.0
+
+
+# ============================ D10: обработка отдельных ошибок ============================
+
+class ErrorLog:
+    """D10: отдельный лог ошибок всего прогона (append, без ключей).
+
+    Строка: время | вид сущности ID | path?params (без ключа) | ошибка.
+    API-ключ в лог не попадает: пишутся только path и params запроса
+    (ключ добавляется внутри get_json); страховка — маскировка
+    `api_key=...` в тексте ошибки. 404 — не ошибка: заметка в stdout
+    (инфо), сюда не пишется.
+    """
+
+    def __init__(self, path):
+        self.path = path
+        self.actors = []    # (id, reason) — пропущенные актёры (ошибка)
+        self.movies = []    # (id, reason) — пропущенные фильмы (ошибка)
+        self.other = []     # (kind, id, reason) — прочие (d=3, …)
+        self.notfound_actors = []   # 404: нет фильмографии (инфо)
+        self.notfound_movies = []   # 404: пустой состав (инфо)
+        d = os.path.dirname(path)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(f"===== run {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
+
+    @staticmethod
+    def _clean(text):
+        """Страховочная маскировка ключа в тексте ошибки."""
+        return re.sub(r"api_key=[^&\s\"']+", "api_key=***", text)
+
+    def reason(self, exc) -> str:
+        if isinstance(exc, urllib.error.HTTPError):
+            base = f"HTTP {exc.code} {exc.reason}"
+        else:
+            base = f"{type(exc).__name__}: {str(exc)[:200]}"
+        return self._clean(base)
+
+    def record(self, kind, entity_id, path, params, exc) -> str:
+        """Залогировать ошибку; вернуть краткую причину (для print/сводки)."""
+        reason = self.reason(exc)
+        q = urllib.parse.urlencode(params)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        line = (f"{stamp} | {kind} {entity_id} | "
+                f"{path if not q else path + '?' + q} | {reason}")
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        if kind == "actor":
+            self.actors.append((entity_id, reason))
+        elif kind == "movie":
+            self.movies.append((entity_id, reason))
+        else:
+            self.other.append((kind, entity_id, reason))
+        return reason
+
+    def note_notfound(self, kind, entity_id):
+        """404 — инфо, не ошибка (D10)."""
+        if kind == "actor":
+            self.notfound_actors.append(entity_id)
+        else:
+            self.notfound_movies.append(entity_id)
+
+    def summary(self) -> str:
+        lines = ["--- СВОДКА ПРОГОНА (D10) ---",
+                 f"Ошибки, пропущено актёров: {len(self.actors)}"]
+        lines += [f"  актёр {a}: {r}" for a, r in self.actors]
+        lines.append(f"Ошибки, пропущено фильмов (пустой состав): "
+                     f"{len(self.movies)}")
+        lines += [f"  фильм {m}: {r}" for m, r in self.movies]
+        if self.other:
+            lines.append(f"Прочие ошибки: {len(self.other)}")
+            lines += [f"  {k} {i}: {r}" for k, i, r in self.other]
+        na = self.notfound_actors
+        nm = self.notfound_movies
+        lines.append(f"404, нет фильмографии (актёры): {len(na)}"
+                     + (f" — {', '.join(map(str, na))}" if na else ""))
+        lines.append(f"404, пустой состав (фильмы): {len(nm)}"
+                     + (f" — {', '.join(map(str, nm))}" if nm else ""))
+        lines.append(f"Лог ошибок: {self.path}")
+        return "\n".join(lines)
+
+    def write_summary(self):
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(self.summary() + "\n")
+
+
+def abort_on_mass_failures(consec, errlog):
+    """D10: ошибок подряд >= MASS_FAILURES — массовый сбой (VPN?), стоп."""
+    sys.exit(f"МАССОВЫЙ СБОЙ: {consec} ошибок подряд — проверь VPN и доступ"
+             f" к api.themoviedb.org. Лог ошибок: {errlog.path}")
 
 
 # ============================ TMDB ============================
@@ -197,11 +299,11 @@ def fetch_person_credits(key, pid, limiter, stats):
 
 def fetch_movie_cast(key, mid, limiter, stats):
     """Состав фильма (cast; crew игнорируем) — как в приложении.
-    → [person_id...] или [] при 404."""
+    → [person_id...] или None при 404 (D10: 404 — инфо, не ошибка)."""
     data = get_json(key, f"movie/{mid}/credits",
                     {"language": LANGUAGE}, limiter, stats)
     if data is None:
-        return []
+        return None
     return [c["id"] for c in (data.get("cast") or []) if c.get("id") is not None]
 
 
@@ -446,21 +548,39 @@ def load_key(cli_key):
         sys.exit("\nКлюч не задан — выход.")
 
 
-def run_phase1(key, pool, limiter, stats):
+def run_phase1(key, pool, limiter, stats, errlog):
     """Фильмографии + составы + пары d=2.
+    D10: отдельная ошибка — пропуск актёра/фильма + лог (errlog),
+    прогон продолжается; 404 — инфо (stdout), не ошибка;
+    массовый сбой (MASS_FAILURES подряд) — стоп.
     → (filmographies, casts, coactors, pairs_d2, d1_count, names, cooccurrence)"""
     print(f"1/3 Фильмографии {len(pool)} актёров...")
     filmographies, names = {}, {}
+    consec = 0
     for i, a in enumerate(pool, 1):
-        pc = fetch_person_credits(key, a, limiter, stats)
-        if pc is None:
-            print(f"  WARNING: актёр {a} — 404, фильмографии нет "
-                  f"(пар с ним не будет)")
+        try:
+            pc = fetch_person_credits(key, a, limiter, stats)
+        except Exception as e:  # D10: пропускаем, не прерываем прогон
+            consec += 1
+            r = errlog.record("actor", a, f"person/{a}/movie_credits",
+                              {"language": LANGUAGE}, e)
+            print(f"  ERROR: актёр {a} — {r} "
+                  f"(пропущен: пар с ним не будет)")
+            if consec >= MASS_FAILURES:
+                abort_on_mass_failures(consec, errlog)
             filmographies[a] = []
             names[a] = f"Actor {a}"
         else:
-            filmographies[a] = pc["films"]
-            names[a] = pc["name"] or f"Actor {a}"
+            consec = 0
+            if pc is None:
+                errlog.note_notfound("actor", a)
+                print(f"  WARNING: актёр {a} — 404, фильмографии нет "
+                      f"(пар с ним не будет)")
+                filmographies[a] = []
+                names[a] = f"Actor {a}"
+            else:
+                filmographies[a] = pc["films"]
+                names[a] = pc["name"] or f"Actor {a}"
         if i % 10 == 0 or i == len(pool):
             print(f"  {i}/{len(pool)}")
 
@@ -469,8 +589,24 @@ def run_phase1(key, pool, limiter, stats):
     print(f"2/3 Составы {len(all_films)} фильмов (~{len(all_films)} запросов, "
           f"~{est_min:.0f} мин при 50/10s)...")
     casts = {}
+    consec = 0
     for i, f in enumerate(all_films, 1):
-        casts[f] = fetch_movie_cast(key, f, limiter, stats)
+        try:
+            cf = fetch_movie_cast(key, f, limiter, stats)
+        except Exception as e:  # D10: пропускаем, не прерываем прогон
+            consec += 1
+            r = errlog.record("movie", f, f"movie/{f}/credits",
+                              {"language": LANGUAGE}, e)
+            print(f"  ERROR: фильм {f} — {r} (считаем пустой состав)")
+            if consec >= MASS_FAILURES:
+                abort_on_mass_failures(consec, errlog)
+            cf = []
+        else:
+            consec = 0
+            if cf is None:
+                errlog.note_notfound("movie", f)
+                print(f"  WARNING: фильм {f} — 404, пустой состав (инфо)")
+        casts[f] = cf if cf is not None else []
         if i % 200 == 0 or i == len(all_films):
             print(f"  {i}/{len(all_films)}")
 
@@ -488,8 +624,9 @@ def run_phase1(key, pool, limiter, stats):
 
 
 def run_phase2(key, pool, filmographies, coactors, cooccurrence, pairs_d2,
-               limiter, stats, min_overlap, out_path, names, yes):
-    """d=3 для пар без d=2: оценка + подтверждение + инкрементальные сохранения."""
+               limiter, stats, min_overlap, out_path, names, yes, errlog):
+    """d=3 для пар без d=2: оценка + подтверждение + инкрементальные
+    сохранения. D10: ошибка при поиске d=3 — пара пропускается + лог."""
     pending = d3_pending(pool, filmographies, pairs_d2)
     if not pending:
         print("Фаза 2: пар без d=2 нет — делать нечего.")
@@ -514,15 +651,27 @@ def run_phase2(key, pool, filmographies, coactors, cooccurrence, pairs_d2,
 
     d3_pairs = []
     t0 = time.monotonic()
+    consec = 0
 
     def get_films(x):
         pc = fetch_person_credits(key, x, limiter, stats)
         return pc["films"] if pc else []
 
     for i, (a, b) in enumerate(pending, 1):
-        path = find_d3_path(a, b, coactors, get_films,
-                            lambda f: fetch_movie_cast(key, f, limiter, stats),
-                            cooccurrence, min_overlap)
+        try:
+            path = find_d3_path(a, b, coactors, get_films,
+                                lambda f: (fetch_movie_cast(key, f, limiter,
+                                                            stats) or []),
+                                cooccurrence, min_overlap)
+        except Exception as e:  # D10: пара пропускается, прогон продолжается
+            consec += 1
+            r = errlog.record("d3", f"{a}->{b}", "поиск пары d=3", {}, e)
+            print(f"  ERROR: d3-пара {a} -> {b} — {r} (пропущена)")
+            if consec >= MASS_FAILURES:
+                abort_on_mass_failures(consec, errlog)
+            path = None
+        else:
+            consec = 0
         if path is not None:
             d3_pairs.append({"s": a, "t": b, "d": 3, "p": path})
         if i % 200 == 0 or i == len(pending):
@@ -539,6 +688,7 @@ def parse_args(argv):
     opts = {
         "key": None, "limit": 0, "depth3": False, "yes": False,
         "selftest": False, "out": OUT_DEFAULT,
+        "error_log": ERROR_LOG_DEFAULT,
         "d3_min_overlap": D3_MIN_OVERLAP,
     }
     i = 0
@@ -562,6 +712,9 @@ def parse_args(argv):
         elif a == "--out":
             i += 1
             opts["out"] = argv[i]
+        elif a == "--error-log":
+            i += 1
+            opts["error_log"] = argv[i]
         elif a == "--d3-min-overlap":
             i += 1
             opts["d3_min_overlap"] = int(argv[i])
@@ -572,6 +725,10 @@ def parse_args(argv):
 
 
 def main() -> None:
+    try:  # D10: кодировка консоли (cp866/cp1251) не роняет прогон
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
     opts = parse_args(sys.argv[1:])
     if opts["selftest"]:
         selftest()
@@ -584,8 +741,10 @@ def main() -> None:
         print(f"СМОК-РЕЖИМ: только первые {len(pool)} актёров (банк НЕ полный)!")
 
     limiter, stats = RateLimiter(), Stats()
+    errlog = ErrorLog(opts["error_log"])
+    print(f"Лог ошибок: {errlog.path} (D10: отдельные ошибки — пропуск+лог)")
     (filmographies, casts, coactors, pairs_d2, d1_count,
-     names, cooccurrence) = run_phase1(key, pool, limiter, stats)
+     names, cooccurrence) = run_phase1(key, pool, limiter, stats, errlog)
     save_bank(opts["out"], build_bank(pool, names, pairs_d2))
 
     total = len(pool) * (len(pool) - 1)
@@ -603,10 +762,14 @@ def main() -> None:
     if opts["depth3"]:
         d3_pairs = run_phase2(key, pool, filmographies, coactors, cooccurrence,
                               pairs_d2, limiter, stats, opts["d3_min_overlap"],
-                              opts["out"], names, opts["yes"])
+                              opts["out"], names, opts["yes"], errlog)
         print(f"\nПар d=3 в банке: {len(d3_pairs)} (всего "
               f"{len(pairs_d2) + len(d3_pairs)}; запросов всего="
               f"{stats.network}, время={stats.elapsed_min():.1f} мин)")
+
+    print()
+    print(errlog.summary())
+    errlog.write_summary()
 
 
 if __name__ == "__main__":
