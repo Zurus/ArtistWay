@@ -1,6 +1,7 @@
 package com.zurus.cinethread.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,10 @@ fun UiText.resolve(): String =
  * [UiState.Empty] → [EmptyState] с текстом и действием,
  * [UiState.Content] → [content].
  *
+ * [modifier] применяется ко ВСЕМ состояниям, включая Content (D11,
+ * docs/debugging.md): без этого инсеты Scaffold'а (под TopAppBar) терялись
+ * и контент рендерился под шапкой — «уезжающий верх» на экране партии.
+ *
  * @param onRetry показывать кнопку «Повторить» при ошибке, если задана.
  * @param errorTitle заголовок над текстом ошибки (например, «Не удалось
  *   загрузить фильмы актёра», docs/01_concept.md §6.11/6.12).
@@ -101,7 +106,7 @@ fun <T> UiStateView(
             onRetry = onRetry,
         )
 
-        is UiState.Content -> content(currentState.value)
+        is UiState.Content -> Box(modifier = modifier) { content(currentState.value) }
     }
 }
 

@@ -16,12 +16,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 
@@ -150,6 +153,38 @@ class MainActivityUiTest {
 
         click("Повторить")
         expectVisible("Не удалось загрузить фильмы актёра")
+    }
+
+    @Test
+    fun `game screen - start and target visible under the app bar at step 0`() {
+        // D11 (docs/debugging.md): на шаге 0 метки «Старт»/«Цель» и имена
+        // актёров видны без скролла; блок старт/цель не уезжает под шапку.
+        click("Начать игру")
+        click("Подобрать пару")
+
+        expectVisible("Старт")
+        expectVisible("Цель")
+        // «Актёр 1» встречается дважды: в заголовке старта и в карточке
+        // текущего актёра — обе ноды вьюпортны на шаге 0.
+        val actor1Nodes = composeRule.onAllNodesWithText("Актёр 1")
+        actor1Nodes.onFirst().assertIsDisplayed()
+        actor1Nodes.onLast().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Актёр 3").onFirst().assertIsDisplayed()
+        expectVisible("Шагов: 0")
+
+        // Регрессия «уезжает верх» (D11): метка «Старт» должна лежать ПОД
+        // шапкой. До фикса UiStateView не применял modifier в состоянии
+        // Content — padding Scaffold'а терялся, и верх карточки уходил под
+        // TopAppBar (заголовок шапки виден, карточка под ним).
+        val appBarBottom = composeRule.onNodeWithTag(TestTags.GAME_APP_BAR)
+            .getUnclippedBoundsInRoot().bottom
+        val startTop = composeRule.onNodeWithText("Старт")
+            .getUnclippedBoundsInRoot().top
+        org.junit.Assert.assertTrue(
+            "«Старт» должен быть под шапкой: start.top=${startTop.value}, " +
+                "appBar.bottom=${appBarBottom.value}",
+            startTop > appBarBottom,
+        )
     }
 
     // --- Хелперы: ожидание асинхронного состояния + действие ---------------
