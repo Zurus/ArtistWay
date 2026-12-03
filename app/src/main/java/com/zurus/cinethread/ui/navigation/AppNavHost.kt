@@ -8,6 +8,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.zurus.cinethread.feature.about.AboutDeviceScreen
 import com.zurus.cinethread.feature.actorpicker.ActorPickerScreen
 import com.zurus.cinethread.feature.chain.ChainScreen
 import com.zurus.cinethread.feature.error.ErrorScreen
@@ -39,6 +40,7 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
     ) {
         composable(NavRoutes.HOME) { HomeScreen(navController) }
         composable(NavRoutes.RULES) { RulesScreen(navController) }
+        composable(NavRoutes.ABOUT) { AboutDeviceScreen(navController) }
         composable(NavRoutes.GAME_SETUP) { GameSetupScreen(navController) }
         composable(
             route = NavRoutes.GAME,

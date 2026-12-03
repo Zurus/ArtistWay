@@ -170,4 +170,46 @@
     <!-- Свёрнутая цепочка (docs/01_concept.md §6.18) -->
     <string name="chain_show_all">Показать всё</string>
     <string name="chain_collapsed_hint">Свёрнуто: показано %1$d последних шагов</string>
+
+    <!-- D14: экран «О пользователе» (docs/debugging.md) -->
+    <string name="home_about_user">О пользователе</string>
+    <string name="about_title">О пользователе</string>
+    <string name="about_subtitle">Вся информация о «пользователе», доступная приложению. Разрешения не требуются и не запрашиваются.</string>
+    <string name="about_back">Назад</string>
+    <string name="about_retry">Повторить</string>
+    <string name="about_load_error">Не удалось прочитать информацию об устройстве</string>
+    <string name="about_section_identity">Идентичность</string>
+    <string name="about_row_android_id">ANDROID_ID</string>
+    <string name="about_row_android_id_note">Анонимный ID устройства; живёт через переустановку, сгорает при сбросе телефона</string>
+    <string name="about_row_app_uuid">ID приложения (UUID)</string>
+    <string name="about_row_app_uuid_note">Свой UUID v4 приложения; сгорает при удалении приложения</string>
+    <string name="about_row_first_launch">Первый запуск</string>
+    <string name="about_row_account">Аккаунт</string>
+    <string name="about_value_no_account">нет</string>
+    <string name="about_section_device">Устройство</string>
+    <string name="about_row_manufacturer">Производитель</string>
+    <string name="about_row_model">Модель</string>
+    <string name="about_row_android">Версия Android</string>
+    <string name="about_row_security_patch">Патч безопасности</string>
+    <string name="about_row_locale">Локаль</string>
+    <string name="about_row_timezone">Часовой пояс</string>
+    <string name="about_row_screen">Экран (px / dpi)</string>
+    <string name="about_row_network">Сеть</string>
+    <string name="about_row_battery">Батарея</string>
+    <string name="about_network_wifi">Wi-Fi</string>
+    <string name="about_network_mobile">Мобильная</string>
+    <string name="about_network_ethernet">Ethernet</string>
+    <string name="about_network_none">Нет сети</string>
+    <string name="about_value_unknown">неизвестно</string>
+    <string name="about_section_app">Приложение</string>
+    <string name="about_row_app_version">Версия</string>
+    <string name="about_row_pair_source">pairSource</string>
+    <string name="about_row_bank">Банк пар</string>
+    <string name="about_value_no_bank">нет банка</string>
+    <string name="about_row_sessions">Сессий в БД</string>
+    <string name="about_section_permissions">Разрешения</string>
+    <string name="about_row_declared">Заявлены</string>
+    <string name="about_permissions_footnote">Больше ничего не запрашиваем</string>
+    <string name="about_section_not_collected">Не собираем</string>
+    <string name="about_not_collected_text">Геолокацию, контакты, список установленных приложений, IMEI/MAC/серийный номер не собираем — ОС закрыла эти ID для обычных приложений, а остальное не нужно игре.</string>
 </resources>

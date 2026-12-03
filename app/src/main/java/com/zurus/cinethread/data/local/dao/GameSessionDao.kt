@@ -32,6 +32,10 @@ interface GameSessionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSteps(steps: List<ChainStepEntity>)
 
+    /** D14: количество сессий в БД (экран «О пользователе»). */
+    @Query("SELECT COUNT(*) FROM game_sessions")
+    suspend fun count(): Int
+
     /** Удаляет один шаг (Undo, docs/01_concept.md §6.16). */
     @Query("DELETE FROM chain_steps WHERE sessionId = :sessionId AND stepIndex = :stepIndex")
     suspend fun deleteStep(sessionId: String, stepIndex: Int)

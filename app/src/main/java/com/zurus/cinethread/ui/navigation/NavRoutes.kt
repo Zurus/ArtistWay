@@ -16,6 +16,9 @@ object NavRoutes {
     /** Экран правил (§2.2). */
     const val RULES = "rules"
 
+    /** D14 (docs/debugging.md): экран «О пользователе». */
+    const val ABOUT = "about"
+
     /** Экран генерации партии (§2.3). */
     const val GAME_SETUP = "game_setup"
 

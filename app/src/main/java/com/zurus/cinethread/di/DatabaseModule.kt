@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.zurus.cinethread.data.local.dao.ActorDao
 import com.zurus.cinethread.data.local.dao.ActorMovieCreditDao
+import com.zurus.cinethread.data.local.dao.AppSettingDao
 import com.zurus.cinethread.data.local.dao.GameSessionDao
 import com.zurus.cinethread.data.local.dao.MovieCastDao
 import com.zurus.cinethread.data.local.dao.MovieDao
@@ -26,8 +27,9 @@ object DatabaseModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
-            // MVP: миграции не сохраняются, схема меняется деструктивно.
-            // С версии 2 появятся реальные Migration-объекты.
+            // MVP: миграции не сохраняются, схема меняется деструктивно
+            // (v2 — D14: таблица app_settings; реальных пользователей ещё нет).
+            // После релиза v0.1.0 — реальные Migration-объекты.
             .fallbackToDestructiveMigration()
             .build()
 
@@ -45,6 +47,9 @@ object DatabaseModule {
 
     @Provides
     fun provideGameSessionDao(database: AppDatabase): GameSessionDao = database.gameSessionDao()
+
+    @Provides
+    fun provideAppSettingDao(database: AppDatabase): AppSettingDao = database.appSettingDao()
 
     private const val DATABASE_NAME = "cinethread.db"
 }

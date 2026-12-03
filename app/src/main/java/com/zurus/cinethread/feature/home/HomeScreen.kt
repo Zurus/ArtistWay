@@ -134,6 +134,14 @@ fun HomeScreen(
         ) {
             Text(stringResource(R.string.home_how_to_play))
         }
+        Spacer(Modifier.height(4.dp))
+        // D14 (docs/debugging.md): экран «О пользователе» — всегда виден.
+        TextButton(
+            onClick = { navController.navigate(NavRoutes.ABOUT) },
+            modifier = Modifier.fillMaxWidth().height(40.dp),
+        ) {
+            Text(stringResource(R.string.home_about_user))
+        }
     }
 }
 
