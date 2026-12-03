@@ -923,9 +923,8 @@ RateLimitInterceptor), паттерн `local.properties` →
 честный список несобираемого; UUID + ANDROID_ID готовы как основа
 будущего прогресса без аккаунта.
 
-> Статус: ✅ код завершён (тесты + detekt + lintDebug +
-> assembleRelease — зелёные, 240 тестов). Коммит — после явного
-> одобрения (п. 7).
+> Статус: ✅ выполнено (тесты + detekt + lintDebug +
+> assembleRelease — зелёные, 240 тестов). Коммит `29a3a85` (запушен).
 >
 > - Код: `DeviceInfo` (domain), `DeviceInfoProvider`/`Impl` — Room
 >   `app_settings` для UUID/первого запуска (`AppSettingDao`/
