@@ -5,6 +5,7 @@ import com.zurus.cinethread.data.pairsource.AutoPairSource
 import com.zurus.cinethread.data.pairsource.BankPairSource
 import com.zurus.cinethread.data.pairsource.OnlinePairSource
 import com.zurus.cinethread.data.pairsource.RemotePairSource
+import com.zurus.cinethread.data.remote.TmdbConfigurationProvider
 import com.zurus.cinethread.domain.FakeGamePairRepository
 import java.io.ByteArrayInputStream
 import kotlin.test.Test
@@ -18,7 +19,10 @@ import kotlin.test.assertSame
 class PairSourceModuleTest {
 
     private val loader = PairBankLoader(true) { ByteArrayInputStream("{}".toByteArray()) }
-    private val bank = BankPairSource(loader)
+    private val configProvider = object : TmdbConfigurationProvider {
+        override suspend fun getImageBaseUrl(): String = "https://image.tmdb.org/t/p/"
+    }
+    private val bank = BankPairSource(loader, configProvider)
     private val online = OnlinePairSource(FakeGamePairRepository())
 
     @Test

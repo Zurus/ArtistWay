@@ -287,14 +287,25 @@ def get_json(key, path, params, limiter, stats):
 
 def fetch_person_credits(key, pid, limiter, stats):
     """Фильмография актёра (cast, без пагинации) — как в приложении.
-    → {"name": str|None, "films": [movie_id...]} или None при 404."""
+    → {"name": str|None, "films": [movie_id...], "profile_path": str|None}
+    или None при 404. D13: profile_path — для раздела photos банка."""
     data = get_json(key, f"person/{pid}/movie_credits",
                     {"language": LANGUAGE}, limiter, stats)
     if data is None:
         return None
     films = sorted({c["id"] for c in (data.get("cast") or [])
                     if c.get("id") is not None})
-    return {"name": data.get("name"), "films": films}
+    return {"name": data.get("name"), "films": films,
+            "profile_path": data.get("profile_path")}
+
+
+def fetch_person_name(key, pid, limiter, stats):
+    """D13: фолбэк имени — `person/{id}` (там `name` гарантированно есть).
+    → str|None; None при 404. Ошибки сети пробрасывает вызывающему
+    (логирование — там же, как в D10)."""
+    data = get_json(key, f"person/{pid}", {"language": LANGUAGE},
+                    limiter, stats)
+    return data.get("name") if data else None
 
 
 def fetch_movie_cast(key, mid, limiter, stats):
@@ -385,14 +396,20 @@ def d3_pending(pool, filmographies, pairs_d2):
     return out
 
 
-def build_bank(pool, names, pairs):
-    """JSON банка (контракт D7): только ID и имена, без ключей."""
-    return {
+def build_bank(pool, names, pairs, photos=None):
+    """JSON банка (контракт D7, D13): только ID, имена, опц. фото, без ключей."""
+    bank = {
         "version": 1,
         "pool": list(pool),
         "names": {str(a): (names.get(a) or f"Actor {a}") for a in pool},
         "pairs": pairs,
     }
+    # D13: опциональный раздел photos (profile_path пула из movie_credits);
+    # без записей — раздел не пишем (старые банки и так валидны).
+    if photos:
+        bank["photos"] = {str(a): p for a, p in sorted(photos.items())
+                          if a in pool and p}
+    return bank
 
 
 def save_bank(path, bank) -> None:
@@ -514,22 +531,34 @@ def selftest() -> None:
     ok(find_d3_path(2, 4, coactors, get_films, get_cast, cooccurrence, 3)
        == [102, 1, 200, 5, 201], "d3 (2,4) при min_overlap=3")
 
-    # Схема JSON банка (контракт D7)
+    # Схема JSON банка (контракт D7; D13: +опциональный photos)
     names = {1: "One", 2: "Two", 3: "Three", 4: "Four"}
     bank = build_bank(pool, names,
                       pairs + [{"s": 2, "t": 4, "d": 3, "p": [102, 1, 200, 5, 201]}])
-    ok(set(bank) == {"version", "pool", "names", "pairs"},
+    ok(set(bank) <= {"version", "pool", "names", "pairs", "photos"}
+       and {"version", "pool", "names", "pairs"} <= set(bank),
        f"ключи банка: {set(bank)}")
+    ok("photos" not in bank, "банк без photos: раздел не пишется")
     ok(bank["version"] == 1 and bank["pool"] == pool, "банк: version/pool")
     ok(set(bank["names"]) == {str(a) for a in pool}, "банк: ключи names")
     for p in bank["pairs"]:
         ok(set(p) == {"s", "t", "d", "p"}, f"ключи пары: {set(p)}")
         ok(len(p["p"]) == (3 if p["d"] == 2 else 5), f"длина p: {p}")
         ok(all(isinstance(v, int) for v in p["p"]), "p: не все int")
+
+    # D13: photos — опциональный раздел (ключи str, пустые/вне-пула — мимо)
+    photos = {1: "/one.jpg", 2: "/two.jpg", 3: "", 9: "/not-in-pool.jpg"}
+    bank_p = build_bank(pool, names, pairs, photos)
+    ok(bank_p.get("photos") == {"1": "/one.jpg", "2": "/two.jpg"},
+       f"photos: пустые/вне-пула отброшены: {bank_p.get('photos')}")
+    ok(set(bank_p) == {"version", "pool", "names", "pairs", "photos"},
+       "банк с photos: полный набор ключей")
+
     dump = json.dumps(bank, ensure_ascii=False)
     ok("api_key" not in dump.lower(), "банк: просочился ключ")
 
-    print(f"SELFTEST OK: {checks} проверок (d1/d2/d3, схема, детерминизм, пул=117)")
+    print(f"SELFTEST OK: {checks} проверок "
+          f"(d1/d2/d3, схема+photos, детерминизм, пул=117)")
 
 
 # ============================ фазы ============================
@@ -553,9 +582,12 @@ def run_phase1(key, pool, limiter, stats, errlog):
     D10: отдельная ошибка — пропуск актёра/фильма + лог (errlog),
     прогон продолжается; 404 — инфо (stdout), не ошибка;
     массовый сбой (MASS_FAILURES подряд) — стоп.
-    → (filmographies, casts, coactors, pairs_d2, d1_count, names, cooccurrence)"""
+    D13: имя актёра — из movie_credits, нет — фолбэк на person/{id}
+    (1 доп. запрос + WARNING); photos — profile_path из того же ответа.
+    → (filmographies, casts, coactors, pairs_d2, d1_count, names,
+       cooccurrence, photos)"""
     print(f"1/3 Фильмографии {len(pool)} актёров...")
-    filmographies, names = {}, {}
+    filmographies, names, photos = {}, {}, {}
     consec = 0
     for i, a in enumerate(pool, 1):
         try:
@@ -580,7 +612,26 @@ def run_phase1(key, pool, limiter, stats, errlog):
                 names[a] = f"Actor {a}"
             else:
                 filmographies[a] = pc["films"]
-                names[a] = pc["name"] or f"Actor {a}"
+                name = pc["name"]
+                if not name:
+                    # D13: movie_credits без name — фолбэк на person/{id}
+                    try:
+                        name = fetch_person_name(key, a, limiter, stats)
+                        if name:
+                            print(f"  WARNING: актёр {a} — в movie_credits "
+                                  f"нет name, взят из person/{a}: {name}")
+                        else:
+                            errlog.note_notfound("actor", a)
+                            print(f"  WARNING: актёр {a} — person/{a} тоже "
+                                  f"404, имя-заглушка")
+                    except Exception as e:
+                        r = errlog.record("actor", a, f"person/{a}",
+                                          {"language": LANGUAGE}, e)
+                        print(f"  WARNING: актёр {a} — в movie_credits нет "
+                              f"name, person/{a} — {r} (имя-заглушка)")
+                names[a] = name or f"Actor {a}"
+                if pc.get("profile_path"):
+                    photos[a] = pc["profile_path"]
         if i % 10 == 0 or i == len(pool):
             print(f"  {i}/{len(pool)}")
 
@@ -620,11 +671,13 @@ def run_phase1(key, pool, limiter, stats, errlog):
 
     print("3/3 Подсчёт пар d=2...")
     pairs, d1_count = find_d2_pairs(pool, filmographies, coactors)
-    return filmographies, casts, coactors, pairs, d1_count, names, cooccurrence
+    return (filmographies, casts, coactors, pairs, d1_count, names,
+            cooccurrence, photos)
 
 
 def run_phase2(key, pool, filmographies, coactors, cooccurrence, pairs_d2,
-               limiter, stats, min_overlap, out_path, names, yes, errlog):
+               limiter, stats, min_overlap, out_path, names, yes, errlog,
+               photos=None):
     """d=3 для пар без d=2: оценка + подтверждение + инкрементальные
     сохранения. D10: ошибка при поиске d=3 — пара пропускается + лог."""
     pending = d3_pending(pool, filmographies, pairs_d2)
@@ -678,7 +731,8 @@ def run_phase2(key, pool, filmographies, coactors, cooccurrence, pairs_d2,
             el = (time.monotonic() - t0) / 60.0
             print(f"  {i}/{len(pending)} (найдено d3: {len(d3_pairs)}, "
                   f"{el:.1f} мин)")
-            save_bank(out_path, build_bank(pool, names, pairs_d2 + d3_pairs))
+            save_bank(out_path, build_bank(pool, names, pairs_d2 + d3_pairs,
+                                           photos))
     return d3_pairs
 
 
@@ -744,10 +798,12 @@ def main() -> None:
     errlog = ErrorLog(opts["error_log"])
     print(f"Лог ошибок: {errlog.path} (D10: отдельные ошибки — пропуск+лог)")
     (filmographies, casts, coactors, pairs_d2, d1_count,
-     names, cooccurrence) = run_phase1(key, pool, limiter, stats, errlog)
-    save_bank(opts["out"], build_bank(pool, names, pairs_d2))
+     names, cooccurrence, photos) = run_phase1(key, pool, limiter, stats,
+                                               errlog)
+    save_bank(opts["out"], build_bank(pool, names, pairs_d2, photos))
 
     total = len(pool) * (len(pool) - 1)
+    placeholders = sum(1 for a in pool if names.get(a, "").startswith("Actor "))
     print("\n=== БАНК ПАР: СТАТИСТИКА ===")
     print(f"Актёров в пуле: {len(pool)}")
     print(f"Запросы: сеть={stats.network}, кэш={stats.cache_hits}, "
@@ -757,12 +813,15 @@ def main() -> None:
           f"({100.0 * len(pairs_d2) / total:.1f}%)")
     print(f"Пар без d=2 (онлайн-BFS, либо --depth3): "
           f"{total - d1_count - len(pairs_d2)}")
+    print(f"Имён-заглушек: {placeholders} из {len(pool)} "
+          f"(D13: >0 — данные/сеть портят имена)")
+    print(f"Фото в банке (раздел photos): {len(photos)} из {len(pool)}")
     print(f"Выход: {opts['out']}")
 
     if opts["depth3"]:
         d3_pairs = run_phase2(key, pool, filmographies, coactors, cooccurrence,
                               pairs_d2, limiter, stats, opts["d3_min_overlap"],
-                              opts["out"], names, opts["yes"], errlog)
+                              opts["out"], names, opts["yes"], errlog, photos)
         print(f"\nПар d=3 в банке: {len(d3_pairs)} (всего "
               f"{len(pairs_d2) + len(d3_pairs)}; запросов всего="
               f"{stats.network}, время={stats.elapsed_min():.1f} мин)")

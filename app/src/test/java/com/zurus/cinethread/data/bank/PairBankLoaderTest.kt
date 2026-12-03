@@ -21,6 +21,7 @@ class PairBankLoaderTest {
           "version": 1,
           "pool": [31, 38, 39],
           "names": {"31": "Tom Hanks", "38": "Harrison Ford", "39": "Robin Williams"},
+          "photos": {"31": "/hanks.jpg", "x": "/not-an-id.jpg"},
           "pairs": [
             {"s": 31, "t": 38, "d": 2, "p": [101, 900, 102]},
             {"s": 38, "t": 31, "d": 2, "p": [103, 901, 104]},
@@ -50,6 +51,33 @@ class PairBankLoaderTest {
         assertTrue(bank.coversDepth(2))
         assertTrue(bank.coversDepth(3))
         assertFalse(bank.coversDepth(4), "d=4 в банке нет")
+    }
+
+    @Test
+    fun `photos section is parsed by actor id and bad keys are skipped (D13)`() {
+        val bank = PairBankLoader(enabled = true, readerOf(validBank)).load()
+
+        assertEquals("/hanks.jpg", bank.photos[31], "путь фото — из раздела photos")
+        assertNull(bank.photos[38], "актёра нет в photos — нет записи")
+        assertEquals(1, bank.photos.size, "не-числовой ключ «x» отброшен")
+    }
+
+    @Test
+    fun `bank without photos section is valid, photos are empty (D13)`() {
+        val json = """
+            {
+              "version": 1,
+              "pool": [31],
+              "names": {"31": "Tom Hanks"},
+              "pairs": []
+            }
+        """.trimIndent()
+
+        val bank = PairBankLoader(enabled = true, readerOf(json)).load()
+
+        assertEquals(1, bank.version)
+        assertEquals("Tom Hanks", bank.names[31])
+        assertTrue(bank.photos.isEmpty(), "старый банк без photos — валиден")
     }
 
     @Test

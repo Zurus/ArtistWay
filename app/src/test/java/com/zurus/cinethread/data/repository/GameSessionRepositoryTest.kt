@@ -62,6 +62,44 @@ class GameSessionRepositoryTest : TmdbRepositoryTest() {
     }
 
     @Test
+    fun findSession_restoresBankActorNamesAndNullPhotos() = runBlocking {
+        // D13: банк-пары не несут фото (0 запросов), но имена из `names`
+        // банка обязаны выжить через Room и попасть в UI стартового экрана.
+        val repository = gameSessionRepository()
+        val session = repository.startSession(pair()).getOrThrow()
+
+        val loaded = repository.findSession(session.sessionId)
+
+        assertNotNull("Партия найдена", loaded)
+        assertEquals("Имя стартового актёра из банка", "Start", loaded!!.startActor.name)
+        assertEquals("Имя целевого актёра из банка", "Target", loaded.targetActor.name)
+        assertEquals("Имя текущего актёра (== старт)", "Start", loaded.currentActor.name)
+        assertNull("У банк-актёра нет фото (заглушка в UI)", loaded.startActor.photoUrl)
+    }
+
+    @Test
+    fun findSession_bankStylePair_keepsNamesAndNullPhotos() = runBlocking {
+        val repository = gameSessionRepository()
+        // Банк-пара (D7): имена из `names` банка, photoUrl = null (фото не подгружаем).
+        val bankPair = GamePair(
+            startActor = Actor(START_ID, "Кира Найтли", null),
+            targetActor = Actor(TARGET_ID, "Том Хиддлстон", null),
+            shortestPath = listOf(step(1, START_ID, 11, MID_ID), step(2, MID_ID, 12, TARGET_ID)),
+            seed = null,
+        )
+        val started = repository.startSession(bankPair).getOrThrow()
+
+        val loaded = repository.findSession(started.sessionId)
+
+        assertNotNull("Партия найдена", loaded)
+        assertEquals("Имя старта из банка сохранено", "Кира Найтли", loaded!!.startActor.name)
+        assertEquals("Имя цели из банка сохранено", "Том Хиддлстон", loaded.targetActor.name)
+        assertEquals("Текущий актёр = старт, имя сохранено", "Кира Найтли", loaded.currentActor.name)
+        assertNull("Банк не хранит фото", loaded.startActor.photoUrl)
+        assertNull("Банк не хранит фото", loaded.targetActor.photoUrl)
+    }
+
+    @Test
     fun commitStep_updatesCurrentActorAndStepCount() = runBlocking {
         val repository = gameSessionRepository()
         val session = repository.startSession(pair()).getOrThrow()

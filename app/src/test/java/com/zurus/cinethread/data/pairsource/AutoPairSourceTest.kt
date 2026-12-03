@@ -2,6 +2,7 @@ package com.zurus.cinethread.data.pairsource
 
 import com.zurus.cinethread.core.common.Result
 import com.zurus.cinethread.data.bank.PairBankLoader
+import com.zurus.cinethread.data.remote.TmdbConfigurationProvider
 import com.zurus.cinethread.domain.FakeGamePairRepository
 import com.zurus.cinethread.domain.actor
 import com.zurus.cinethread.domain.model.ChainStep
@@ -35,10 +36,14 @@ class AutoPairSourceTest {
     private fun loader(json: String = bankJson): PairBankLoader =
         PairBankLoader(true) { ByteArrayInputStream(json.toByteArray(Charsets.UTF_8)) }
 
+    private val configProvider = object : TmdbConfigurationProvider {
+        override suspend fun getImageBaseUrl(): String = "https://image.tmdb.org/t/p/"
+    }
+
     private fun auto(
         bank: PairBankLoader = loader(),
         online: OnlinePairSource = OnlinePairSource(FakeGamePairRepository()),
-    ) = AutoPairSource(bank, BankPairSource(bank), online)
+    ) = AutoPairSource(bank, BankPairSource(bank, configProvider), online)
 
     @Test
     fun `depth covered by bank — pair from bank, zero online calls (D4 and D7)`() = runTest {

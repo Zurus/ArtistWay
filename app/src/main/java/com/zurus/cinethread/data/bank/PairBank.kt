@@ -18,7 +18,13 @@ data class BankPair(
 )
 
 /**
- * Разобранный банк пар: индекс пар по глубине + имена актёров пула.
+ * Разобранный банк пар: индекс пар по глубине + имена и фото актёров пула.
+ *
+ * [photos] — D13: опциональный раздел банка `"photos": {"<id>": "<path>"}`
+ * (`profile_path` из `person/{id}/movie_credits`): путь без базового URL,
+ * полный URL собирается в [com.zurus.cinethread.data.pairsource.BankPairSource]
+ * через `TmdbImageUrls.compose`. Старые банки без раздела — `emptyMap()`
+ * (фото null, как в D7).
  *
  * [EMPTY] — банк недоступен (файла нет/бит/выключен): все проверки
  * глубины ложны, генерация уходит в онлайн (fallback, без краша).
@@ -26,6 +32,7 @@ data class BankPair(
 data class PairBank(
     val version: Int,
     val names: Map<Int, String>,
+    val photos: Map<Int, String> = emptyMap(),
     val pairsByDepth: Map<Int, List<BankPair>>,
 ) {
     /** Нет ни одной пары на любой глубине. */
@@ -50,6 +57,11 @@ data class PairBank(
     }
 
     companion object {
-        val EMPTY = PairBank(version = 0, names = emptyMap(), pairsByDepth = emptyMap())
+        val EMPTY = PairBank(
+            version = 0,
+            names = emptyMap(),
+            photos = emptyMap(),
+            pairsByDepth = emptyMap(),
+        )
     }
 }

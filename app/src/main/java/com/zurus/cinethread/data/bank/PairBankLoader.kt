@@ -15,6 +15,10 @@ import java.io.InputStream
  * `auto`/онлайн-режимы сами уходят в онлайн (без краша и без ошибки
  * для игрока), `bank`-режим отдаёт NoValidPair (строгий контракт D8).
  *
+ * D13: опциональный раздел `"photos": {"<id>": "<profile_path>"}` —
+ * пути фото актёров пула; старый банк без раздела валиден
+ * (фото null, как в D7).
+ *
  * [enabled] — с D8 всегда `true` в DI: режим выбирает `BuildConfig.PAIR_SOURCE`
  * (стратегия [com.zurus.cinethread.domain.repository.PairSource]); параметр
  * оставлен для тестов. [assetReader] — шов для unit-тестов
@@ -47,9 +51,9 @@ class PairBankLoader(
 
     private fun parse(stream: InputStream): PairBank = stream.use {
         val file = json.decodeFromString<BankFile>(it.readBytes().decodeToString())
-        val names = file.names
-            .mapNotNull { (id, name) -> id.toIntOrNull()?.let { it to name } }
-            .toMap()
+        fun parseIdMap(map: Map<String, String>): Map<Int, String> =
+            map.mapNotNull { (id, value) -> id.toIntOrNull()?.let { it to value } }
+                .toMap()
         val pairsByDepth = file.pairs
             .mapNotNull { entry ->
                 if (entry.s == entry.t || entry.d !in SUPPORTED_DEPTHS ||
@@ -61,7 +65,12 @@ class PairBankLoader(
                 }
             }
             .groupBy { it.depth }
-        PairBank(version = file.version, names = names, pairsByDepth = pairsByDepth)
+        return PairBank(
+            version = file.version,
+            names = parseIdMap(file.names),
+            photos = parseIdMap(file.photos),
+            pairsByDepth = pairsByDepth,
+        )
     }
 
     private companion object {
@@ -82,6 +91,8 @@ class PairBankLoader(
         val version: Int = 0,
         val pool: List<Int> = emptyList(),
         val names: Map<String, String> = emptyMap(),
+        /** D13: опциональный раздел — `profile_path` по ID актёра пула. */
+        val photos: Map<String, String> = emptyMap(),
         val pairs: List<BankEntry> = emptyList(),
     )
 

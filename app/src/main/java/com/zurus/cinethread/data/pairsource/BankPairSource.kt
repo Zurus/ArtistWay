@@ -4,6 +4,8 @@ import com.zurus.cinethread.core.common.Result
 import com.zurus.cinethread.data.bank.BankPair
 import com.zurus.cinethread.data.bank.PairBank
 import com.zurus.cinethread.data.bank.PairBankLoader
+import com.zurus.cinethread.data.remote.TmdbConfigurationProvider
+import com.zurus.cinethread.data.remote.TmdbImageUrls
 import com.zurus.cinethread.domain.model.Actor
 import com.zurus.cinethread.domain.model.ChainStep
 import com.zurus.cinethread.domain.model.GamePair
@@ -17,8 +19,11 @@ import kotlin.random.Random
 /**
  * D8 (docs/debugging.md): банк-источник — строгий контракт.
  *
- * Пара берётся из оффлайн-банка (D4/D7): 0 сетевых запросов, актёры-концы —
- * из `names` банка (фото — null, как в D7), цепочка — из `p`.
+ * Пара берётся из оффлайн-банка (D4/D7): подбор пары — 0 сетевых
+ * запросов, актёры-концы — из `names` банка, цепочка — из `p`.
+ * D13: фото актёров-концов — из опционального раздела `photos` банка
+ * (`profile_path` + базовый URL изображений TMDB, как в `PersonMapper`);
+ * банка/пути нет — `null` (плейсхолдер, как в D7).
  *
  * **Без фолбэка**: запрошенная глубина не покрыта банком (или банк пуст —
  * ассет отсутствует/бит, флаг `pairSource`/авто-режим решают выше) —
@@ -26,6 +31,7 @@ import kotlin.random.Random
  */
 class BankPairSource @Inject constructor(
     private val pairBankLoader: PairBankLoader,
+    private val configurationProvider: TmdbConfigurationProvider,
 ) : PairSource {
 
     override suspend fun pick(
@@ -43,19 +49,29 @@ class BankPairSource @Inject constructor(
     }
 
     /**
-     * BankPair → GamePair (D7): актёры-концы из `names` банка,
-     * фото не подгружаем (0 запросов), промежуточные актёры экраны игры
-     * разрешают через `ChainResolver`.
+     * BankPair → GamePair (D7/D13): актёры-концы из `names` банка;
+     * фото — из `photos` банка (опционально, D13), как в `PersonMapper.toDomain`:
+     * `TmdbImageUrls.compose(base, w185, path)`. Промежуточные актёры
+     * экраны игры разрешают через `ChainResolver`.
      */
-    private fun bankToDomain(bank: PairBank, pair: BankPair, seed: Long?): GamePair {
+    private suspend fun bankToDomain(bank: PairBank, pair: BankPair, seed: Long?): GamePair {
         val names = bank.names
+        val base = configurationProvider.getImageBaseUrl()
         return GamePair(
-            startActor = Actor(pair.startId, names[pair.startId] ?: "Актёр ${pair.startId}", null),
-            targetActor = Actor(pair.targetId, names[pair.targetId] ?: "Актёр ${pair.targetId}", null),
+            startActor = endActor(pair.startId, bank, names, base),
+            targetActor = endActor(pair.targetId, bank, names, base),
             shortestPath = bankPath(pair),
             seed = seed,
         )
     }
+
+    /** Актёр-конец из банка: имя из `names`, фото из `photos` (нет — null). */
+    private fun endActor(id: Int, bank: PairBank, names: Map<Int, String>, base: String): Actor =
+        Actor(
+            tmdbId = id,
+            name = names[id] ?: "Актёр $id",
+            photoUrl = TmdbImageUrls.compose(base, TmdbImageUrls.PROFILE_SIZE, bank.photos[id]),
+        )
 
     /**
      * `p` = 2d−1 ID: [фА₁, фильм₁, фА₂, …, фильм_{d−1}, фА_d]
