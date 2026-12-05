@@ -9,3 +9,6 @@
        v0.1.0-mvp. Если банк ещё не сгенерирован — напомнить команду:
        rmdir /s /q tools\.pair_bank_cache && python tools\generate_pair_bank.py --depth3 --yes.
 Финиш: обновить блок «Текущее состояние», написать эстафету.
+
+
+tools\generate_pair_bank.py --selftest
