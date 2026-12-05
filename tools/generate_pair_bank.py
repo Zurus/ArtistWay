@@ -816,6 +816,12 @@ def main() -> None:
     print(f"Имён-заглушек: {placeholders} из {len(pool)} "
           f"(D13: >0 — данные/сеть портят имена)")
     print(f"Фото в банке (раздел photos): {len(photos)} из {len(pool)}")
+    if not photos:
+        print("WARNING (D16): в банке нет фото (0 из "
+              f"{len(pool)}) — при старте игры в auto-режиме у всех "
+              "актёров будет плейсхолдер вместо фото. Проверь: версия "
+              "скрипта с фичей фото D13 (коммит 08ff9ac или новее) и что "
+              "ответы TMDB movie_credits несут profile_path.")
     print(f"Выход: {opts['out']}")
 
     if opts["depth3"]:

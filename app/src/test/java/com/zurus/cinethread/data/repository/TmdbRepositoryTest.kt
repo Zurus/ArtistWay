@@ -20,6 +20,7 @@ import com.zurus.cinethread.data.remote.interceptor.ApiKeyInterceptor
 import com.zurus.cinethread.data.remote.interceptor.RateLimitInterceptor
 import com.zurus.cinethread.data.time.Clock
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -98,15 +99,20 @@ abstract class TmdbRepositoryTest {
             .addInterceptor(RateLimitInterceptor(sleeper = { /* без реальных задержек в тестах */ }))
             .build()
 
-    protected fun retrofit(client: OkHttpClient = client()): Retrofit =
+    protected fun retrofit(
+        client: OkHttpClient = client(),
+        baseUrl: HttpUrl = server.url("/"),
+    ): Retrofit =
         Retrofit.Builder()
-            .baseUrl(server.url("/").toString())
+            .baseUrl(baseUrl.toString())
             .client(client)
             .addConverterFactory(json.asConverterFactory(JSON_MEDIA_TYPE))
             .build()
 
-    protected fun personApi(client: OkHttpClient = client()): TmdbPersonApi =
-        retrofit(client).create(TmdbPersonApi::class.java)
+    protected fun personApi(
+        client: OkHttpClient = client(),
+        baseUrl: HttpUrl = server.url("/"),
+    ): TmdbPersonApi = retrofit(client, baseUrl).create(TmdbPersonApi::class.java)
 
     protected fun movieApi(client: OkHttpClient = client()): TmdbMovieApi =
         retrofit(client).create(TmdbMovieApi::class.java)
@@ -139,10 +145,14 @@ abstract class TmdbRepositoryTest {
             testClock,
         )
 
-    protected fun gameSessionRepository(): GameSessionRepositoryImpl =
+    protected fun gameSessionRepository(
+        client: OkHttpClient = client(),
+        baseUrl: HttpUrl = server.url("/"),
+    ): GameSessionRepositoryImpl =
         GameSessionRepositoryImpl(
             gameSessionDao,
             actorDao,
+            personApi(client, baseUrl),
             configurationProvider,
             GameSessionMapper.Default(PersonMapper.Default()),
             testClock,

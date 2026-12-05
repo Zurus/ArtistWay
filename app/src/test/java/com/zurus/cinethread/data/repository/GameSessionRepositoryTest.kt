@@ -11,6 +11,7 @@ import com.zurus.cinethread.domain.model.GameResultReason
 import com.zurus.cinethread.domain.model.GameSession
 import com.zurus.cinethread.domain.model.GameSessionStatus
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -62,10 +63,15 @@ class GameSessionRepositoryTest : TmdbRepositoryTest() {
     }
 
     @Test
-    fun findSession_restoresBankActorNamesAndNullPhotos() = runBlocking {
-        // D13: банк-пары не несут фото (0 запросов), но имена из `names`
-        // банка обязаны выжить через Room и попасть в UI стартового экрана.
+    fun findSession_photoFetchFailed_keepsBankNamesAndNullPhotos() = runBlocking {
+        // D13/D17: банк-пара не несёт фото, fallback-запрос D17 провалился (404) —
+        // фото остаётся null (заглушка в UI), но имена из `names` банка обязаны
+        // выжить через Room и попасть в UI стартового экрана.
         val repository = gameSessionRepository()
+        enqueueError(404) // D17: fallback при старте (start)
+        enqueueError(404) // D17: fallback при старте (target)
+        enqueueError(404) // D17: повторный fallback при загрузке
+        enqueueError(404)
         val session = repository.startSession(pair()).getOrThrow()
 
         val loaded = repository.findSession(session.sessionId)
@@ -75,12 +81,16 @@ class GameSessionRepositoryTest : TmdbRepositoryTest() {
         assertEquals("Имя целевого актёра из банка", "Target", loaded.targetActor.name)
         assertEquals("Имя текущего актёра (== старт)", "Start", loaded.currentActor.name)
         assertNull("У банк-актёра нет фото (заглушка в UI)", loaded.startActor.photoUrl)
+        assertEquals("Fallback-запрос выполнен (по 1 на актёра)", 4, requestCount())
     }
 
     @Test
-    fun findSession_bankStylePair_keepsNamesAndNullPhotos() = runBlocking {
+    fun findSession_bankStylePair_photoFetchFailed_keepsNamesAndNullPhotos() = runBlocking {
         val repository = gameSessionRepository()
-        // Банк-пара (D7): имена из `names` банка, photoUrl = null (фото не подгружаем).
+        enqueueError(404) // D17: fallback при старте (start)
+        enqueueError(404) // D17: fallback при старте (target)
+        enqueueError(404) // D17: повторный fallback при загрузке
+        enqueueError(404)
         val bankPair = GamePair(
             startActor = Actor(START_ID, "Кира Найтли", null),
             targetActor = Actor(TARGET_ID, "Том Хиддлстон", null),
@@ -95,8 +105,8 @@ class GameSessionRepositoryTest : TmdbRepositoryTest() {
         assertEquals("Имя старта из банка сохранено", "Кира Найтли", loaded!!.startActor.name)
         assertEquals("Имя цели из банка сохранено", "Том Хиддлстон", loaded.targetActor.name)
         assertEquals("Текущий актёр = старт, имя сохранено", "Кира Найтли", loaded.currentActor.name)
-        assertNull("Банк не хранит фото", loaded.startActor.photoUrl)
-        assertNull("Банк не хранит фото", loaded.targetActor.photoUrl)
+        assertNull("Банк не хранит фото, запрос провалился", loaded.startActor.photoUrl)
+        assertNull("Банк не хранит фото, запрос провалился", loaded.targetActor.photoUrl)
     }
 
     @Test
@@ -210,6 +220,133 @@ class GameSessionRepositoryTest : TmdbRepositoryTest() {
         assertNull(repository.restoreActiveSession())
     }
 
+    // --- D17: фолбэк фото для актёров без фото (docs/debugging.md) ---
+
+    @Test
+    fun startSession_bankPairWithoutPhotos_backfillsAndSavesPhotos() = runBlocking {
+        // D17: банк без `photos` → один запрос `person/{id}` на актёра;
+        // результат — в возвращённой сессии и в Room.
+        enqueue200(personResponse(START_ID, "/start.jpg"))
+        enqueue200(personResponse(TARGET_ID, "/target.jpg"))
+
+        val session = gameSessionRepository().startSession(pair()).getOrThrow()
+
+        assertEquals("${imageBaseUrl}w185/start.jpg", session.startActor.photoUrl)
+        assertEquals("${imageBaseUrl}w185/target.jpg", session.targetActor.photoUrl)
+        assertEquals("Фото сохранено в Room (profilePath)", "/start.jpg", actorDao.getById(START_ID)?.profilePath)
+        assertEquals("/target.jpg", actorDao.getById(TARGET_ID)?.profilePath)
+        assertEquals("Не более 1 запроса на актёра без фото", 2, requestCount())
+    }
+
+    @Test
+    fun startSession_bankPairWithPhotos_noPersonRequests() = runBlocking {
+        // D17: банк с `photos` → 0 доп. запросов (подбор и фото — без сети).
+        val session = gameSessionRepository().startSession(
+            GamePair(
+                startActor = Actor(START_ID, "Start", "${imageBaseUrl}w185/start.jpg"),
+                targetActor = Actor(TARGET_ID, "Target", "${imageBaseUrl}w185/target.jpg"),
+                shortestPath = emptyList(),
+                seed = null,
+            )
+        ).getOrThrow()
+
+        assertEquals("${imageBaseUrl}w185/start.jpg", session.startActor.photoUrl)
+        assertEquals("${imageBaseUrl}w185/target.jpg", session.targetActor.photoUrl)
+        assertEquals(0, requestCount())
+    }
+
+    @Test
+    fun startSession_photoFetch404_photoStaysNullNoCrash() = runBlocking {
+        // D17: ошибка (404) → плейсхолдер (null), без краша.
+        enqueueError(404)
+        enqueueError(404)
+
+        val session = gameSessionRepository().startSession(pair()).getOrThrow()
+
+        assertNull(session.startActor.photoUrl)
+        assertNull(session.targetActor.photoUrl)
+        assertNotNull("Актёр сохранён в Room", actorDao.getById(START_ID))
+        assertEquals(2, requestCount())
+    }
+
+    @Test
+    fun startSession_noNetwork_photoStaysNullNoCrash() = runBlocking {
+        // D17: нет сети (connection refused) → плейсхолдер (null), без краша.
+        val deadServer = MockWebServer().apply {
+            start(0)
+            shutdown()
+        }
+
+        val session = gameSessionRepository(baseUrl = deadServer.url("/"))
+            .startSession(pair()).getOrThrow()
+
+        assertNull(session.startActor.photoUrl)
+        assertNull(session.targetActor.photoUrl)
+        assertNotNull("Актёр сохранён в Room", actorDao.getById(START_ID))
+    }
+
+    @Test
+    fun startSession_photoAlreadyInRoom_noRequests() = runBlocking {
+        // D17: результат кэшируется в Room — следующие старты тех же актёров — без запроса.
+        enqueue200(personResponse(START_ID, "/start.jpg"))
+        enqueue200(personResponse(TARGET_ID, "/target.jpg"))
+        val repository = gameSessionRepository()
+        repository.startSession(pair()).getOrThrow()
+        assertEquals(2, requestCount())
+
+        // Новая игра с той же парой: банк фото не несёт, но Room уже знает пути.
+        val second = repository.startSession(pair()).getOrThrow()
+
+        assertEquals("${imageBaseUrl}w185/start.jpg", second.startActor.photoUrl)
+        assertEquals("Следующий старт — фото из Room, без запросов", 2, requestCount())
+    }
+
+    @Test
+    fun findSession_afterRestart_photosFromRoom_noRequests() = runBlocking {
+        // D17: «продолжение» — фото из Room (заполнены при старте), 0 запросов.
+        enqueue200(personResponse(START_ID, "/start.jpg"))
+        enqueue200(personResponse(TARGET_ID, "/target.jpg"))
+        val repository = gameSessionRepository()
+        val session = repository.startSession(pair()).getOrThrow()
+        assertEquals(2, requestCount())
+
+        val loaded = repository.findSession(session.sessionId)
+
+        assertNotNull("Партия найдена", loaded)
+        assertEquals("${imageBaseUrl}w185/start.jpg", loaded!!.startActor.photoUrl)
+        assertEquals(
+            "Текущий актёр (== старт) — фото из Room",
+            "${imageBaseUrl}w185/start.jpg",
+            loaded.currentActor.photoUrl,
+        )
+        assertEquals("Продолжение — без запросов", 2, requestCount())
+    }
+
+    @Test
+    fun restoreActiveSession_legacySessionWithoutPhotos_backfillsOnceAndCachesInRoom() = runBlocking {
+        // D17: сессия без фото в Room (старт без сети / до фикса): «продолжение»
+        // запрашивает фото (по 1 на актёра), сохраняет в Room — дальше без запросов.
+        val repository = gameSessionRepository()
+        enqueueError(404)
+        enqueueError(404)
+        val session = repository.startSession(pair()).getOrThrow()
+        assertNull("Фото при старте нет (нет сети)", session.startActor.photoUrl)
+
+        enqueue200(personResponse(START_ID, "/start.jpg"))
+        enqueue200(personResponse(TARGET_ID, "/target.jpg"))
+        val restored = repository.restoreActiveSession()
+
+        assertNotNull("Активная партия восстановлена", restored)
+        assertEquals("${imageBaseUrl}w185/start.jpg", restored!!.currentActor.photoUrl)
+        assertEquals("${imageBaseUrl}w185/target.jpg", restored.targetActor.photoUrl)
+        assertEquals("Фото сохранено в Room", "/start.jpg", actorDao.getById(START_ID)?.profilePath)
+        assertEquals("2 (стартов, упали) + 2 (fallback) = 4", 4, requestCount())
+
+        val loaded = repository.findSession(session.sessionId)!!
+        assertEquals("${imageBaseUrl}w185/start.jpg", loaded.currentActor.photoUrl)
+        assertEquals("Повторная загрузка — фото из Room, без запросов", 4, requestCount())
+    }
+
     // --- Фикстуры ---
 
     private fun actor(id: Int, name: String) = Actor(id, name, null)
@@ -250,6 +387,14 @@ class GameSessionRepositoryTest : TmdbRepositoryTest() {
 
     private suspend fun activeSessionId(): String =
         gameSessionDao.getActive(GameSessionStatus.IN_PROGRESS.name)!!.sessionId
+
+    /** Ответ `person/{id}` (D17): id + `profile_path`. */
+    private fun personResponse(id: Int, profilePath: String? = null): String =
+        buildString {
+            append("{ \"id\": ").append(id)
+            if (profilePath != null) append(", \"profile_path\": \"").append(profilePath).append("\"")
+            append(" }")
+        }
 
     private fun <T> Result<T, AppError>.getOrThrow(): T {
         val error = errorOrNull()

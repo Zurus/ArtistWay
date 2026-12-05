@@ -11,6 +11,7 @@ import com.zurus.cinethread.data.mapper.GameSessionMapper
 import com.zurus.cinethread.data.mapper.PersonMapper
 import com.zurus.cinethread.data.remote.TmdbConfigurationProvider
 import com.zurus.cinethread.data.remote.TmdbImageUrls
+import com.zurus.cinethread.data.remote.api.TmdbPersonApi
 import com.zurus.cinethread.domain.model.Actor
 import com.zurus.cinethread.domain.model.ChainStep
 import com.zurus.cinethread.domain.model.GamePair
@@ -33,11 +34,16 @@ import java.util.UUID
  *
  * `sessionId` (UUID) генерируется здесь, в момент создания партии,
  * и хранится в Room как первичный ключ.
+ *
+ * D17 (docs/debugging.md): фолбэк фото для актёров без фото (банк без
+ * раздела `photos`) — один запрос TMDB `person/{id}` при старте и при
+ * загрузке («продолжение»); результат кэшируется в Room.
  */
 @Singleton
 class GameSessionRepositoryImpl @Inject constructor(
     private val gameSessionDao: GameSessionDao,
     private val actorDao: ActorDao,
+    private val personApi: TmdbPersonApi,
     private val configurationProvider: TmdbConfigurationProvider,
     private val gameSessionMapper: GameSessionMapper,
     private val clock: Clock,
@@ -45,17 +51,20 @@ class GameSessionRepositoryImpl @Inject constructor(
 
     override suspend fun startSession(pair: GamePair): Result<GameSession, AppError> = runInRoom {
         val now = clock.nowMillis()
+        // D17: актёры без фото (банк без `photos`) — fallback-запрос TMDB,
+        // не более 1 на актёра (старт может совпадать с целью по ID).
+        val (startActor, targetActor) = fillPhotos(listOf(pair.startActor, pair.targetActor))
         actorDao.upsertAll(
             listOf(
-                pair.startActor.toEntity(now),
-                pair.targetActor.toEntity(now),
+                startActor.toEntity(now),
+                targetActor.toEntity(now),
             )
         )
         val session = GameSession(
             sessionId = newSessionId(),
-            startActor = pair.startActor,
-            targetActor = pair.targetActor,
-            currentActor = pair.startActor,
+            startActor = startActor,
+            targetActor = targetActor,
+            currentActor = startActor,
             chain = emptyList(),
             status = GameSessionStatus.IN_PROGRESS,
             startedAtMillis = now,
@@ -196,7 +205,7 @@ class GameSessionRepositoryImpl @Inject constructor(
 
     private suspend fun loadDomainSession(entity: GameSessionEntity): GameSession {
         val steps = gameSessionDao.getSteps(entity.sessionId)
-        return gameSessionMapper.toDomain(
+        val session = gameSessionMapper.toDomain(
             sessionEntity = entity,
             startActor = actorOrPlaceholder(entity.startPersonId),
             targetActor = actorOrPlaceholder(entity.targetPersonId),
@@ -204,7 +213,70 @@ class GameSessionRepositoryImpl @Inject constructor(
             steps = steps,
             imageBaseUrl = configurationProvider.getImageBaseUrl(),
         )
+        // D17: «продолжение» (и любая загрузка): дозаполняем фото актёров
+        // без фото (банк без `photos`); дедупликация по ID — текущий актёр
+        // на старте совпадает со стартовым.
+        val (startActor, targetActor, currentActor) =
+            fillPhotos(listOf(session.startActor, session.targetActor, session.currentActor))
+        return session.copy(
+            startActor = startActor,
+            targetActor = targetActor,
+            currentActor = currentActor,
+        )
     }
+
+    // --- D17: фолбэк фото для актёров без фото (docs/debugging.md) ---
+
+    /**
+     * Дозаполняет фото у актёров без него ([Actor.fillMissingPhoto]),
+     * дедупликация по `tmdbId`: не более 1 запроса на актёра.
+     */
+    private suspend fun fillPhotos(actors: List<Actor>): List<Actor> {
+        val filled = LinkedHashMap<Int, Actor>()
+        return actors.map { actor -> filled.getOrPut(actor.tmdbId) { actor.fillMissingPhoto() } }
+    }
+
+    /**
+     * D17: актёр без фото — иерархия источников:
+     * 1. фото уже в Room (`profilePath`) — URL собирается, 0 запросов
+     *    (результат прошлых запросов кэшируется: следующие старты — без запроса);
+     * 2. иначе один запрос TMDB `person/{id}`; ошибка — плейсхолдер (`null`),
+     *    краша нет; успех пишется в Room.
+     */
+    private suspend fun Actor.fillMissingPhoto(): Actor {
+        if (photoUrl != null) return this
+        val storedPath = actorDao.getById(tmdbId)?.profilePath
+        if (!storedPath.isNullOrBlank()) {
+            return copy(photoUrl = composeProfileUrl(storedPath))
+        }
+        val fetchedPath = fetchProfilePath(tmdbId) ?: return this
+        actorDao.upsert(toEntity(clock.nowMillis()).copy(profilePath = fetchedPath))
+        return copy(photoUrl = composeProfileUrl(fetchedPath))
+    }
+
+    /**
+     * Один запрос TMDB `person/{id}` ради фото (`profile_path`).
+     * Ошибка (нет сети / 404 / таймаут) — `null` (плейсхолдер), без краша
+     * и без долгой блокировки старта; отмена корутины пробрасывается.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun fetchProfilePath(personId: Int): String? =
+        try {
+            personApi.getPerson(personId).profilePath?.takeIf { it.isNotBlank() }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            Timber.w(e, "D17: TMDB person/%d недоступен, фото — плейсхолдер", personId)
+            null
+        }
+
+    /** Полный URL фото из относительного пути (рецепт `PersonMapper.toDomain`). */
+    private suspend fun composeProfileUrl(path: String): String? =
+        TmdbImageUrls.compose(
+            configurationProvider.getImageBaseUrl(),
+            TmdbImageUrls.PROFILE_SIZE,
+            path,
+        )
 
     private fun newSessionId(): String = UUID.randomUUID().toString()
 
@@ -225,7 +297,8 @@ class GameSessionRepositoryImpl @Inject constructor(
      * Ошибки Room переводятся в `DataInvalid`.
      * Намеренно ловит широкий `Exception`: Room может бросать разные
      * SQLite-исключения в зависимости от версии драйвера; отмена
-     * корутины пробрасывается наружу.
+     * корутины пробрасывается наружу. Сетевые ошибки D17-фолбэка
+     * обрабатываются сами ([fetchProfilePath]) и сюда не доходят.
      */
     @Suppress("TooGenericExceptionCaught")
     private inline fun <T> runInRoom(block: () -> Result<T, AppError>): Result<T, AppError> {
