@@ -285,27 +285,47 @@ def get_json(key, path, params, limiter, stats):
     raise RuntimeError(f"Не удалось получить {path} после 4 попыток (VPN?)")
 
 
+def extract_person_credits(data):
+    """D19: разбор ответа person/{id}/movie_credits (чистая функция —
+    selftest на МОКЕ реальной формы).
+    Форма ответа: сверху — id, name, cast[], crew[]; profile_path
+    СВЕРХУ НЕТ (TMDB) — только внутри элементов cast[] (и в отдельном
+    ответе person/{id}).
+    → {"name", "films", "profile_path"}; profile_path — первый
+    непустой в cast[] (crew не в счёт)."""
+    cast = data.get("cast") or []
+    films = sorted({c["id"] for c in cast if c.get("id") is not None})
+    profile_path = None
+    for c in cast:
+        pp = c.get("profile_path")
+        if pp:
+            profile_path = pp
+            break
+    return {"name": data.get("name"), "films": films,
+            "profile_path": profile_path}
+
+
 def fetch_person_credits(key, pid, limiter, stats):
     """Фильмография актёра (cast, без пагинации) — как в приложении.
     → {"name": str|None, "films": [movie_id...], "profile_path": str|None}
-    или None при 404. D13: profile_path — для раздела photos банка."""
+    или None при 404. D13: profile_path — для раздела photos банка;
+    D19: из cast[] (в верхнем уровне movie_credits его нет —
+    0 доп. запросов)."""
     data = get_json(key, f"person/{pid}/movie_credits",
                     {"language": LANGUAGE}, limiter, stats)
     if data is None:
         return None
-    films = sorted({c["id"] for c in (data.get("cast") or [])
-                    if c.get("id") is not None})
-    return {"name": data.get("name"), "films": films,
-            "profile_path": data.get("profile_path")}
+    return extract_person_credits(data)
 
 
-def fetch_person_name(key, pid, limiter, stats):
-    """D13: фолбэк имени — `person/{id}` (там `name` гарантированно есть).
-    → str|None; None при 404. Ошибки сети пробрасывает вызывающему
+def fetch_person(key, pid, limiter, stats):
+    """D13/D19: полный ответ `person/{id}` (name, profile_path, ...).
+    Фолбэк movie_credits: name нет (D13), либо cast пуст (D19: из
+    cast[] profile_path взять не из чего) — один запрос на оба поля.
+    → dict или None при 404. Ошибки сети пробрасывает вызывающему
     (логирование — там же, как в D10)."""
-    data = get_json(key, f"person/{pid}", {"language": LANGUAGE},
+    return get_json(key, f"person/{pid}", {"language": LANGUAGE},
                     limiter, stats)
-    return data.get("name") if data else None
 
 
 def fetch_movie_cast(key, mid, limiter, stats):
@@ -426,6 +446,7 @@ def save_bank(path, bank) -> None:
 
 def selftest() -> None:
     """Офлайн-проверка логики без сети и ключа."""
+    global get_json  # D19: мок get_json для проверки fetch_person_credits
     pool = [1, 2, 3, 4]
     casts = {
         100: [1, 9],
@@ -554,11 +575,58 @@ def selftest() -> None:
     ok(set(bank_p) == {"version", "pool", "names", "pairs", "photos"},
        "банк с photos: полный набор ключей")
 
+    # D19: разбор movie_credits на МОКЕ реальной формы ответа: сверху —
+    # id/name/cast/crew, profile_path СВЕРХУ НЕТ (регрессия: старый код
+    # читал верхний data["profile_path"] → всегда None → 0 фото в банке).
+    mc = {
+        "id": 2879,
+        "name": "Test Actor",
+        "cast": [
+            {"id": 100, "name": "Film A", "profile_path": None},
+            {"id": 101, "name": "Film B", "profile_path": "/test123.jpg"},
+            {"id": 100, "name": "Film A", "profile_path": "/test123.jpg"},
+        ],
+        "crew": [
+            {"id": 100, "name": "Film A", "job": "Actor",
+             "profile_path": "/not-from-crew.jpg"},
+        ],
+    }
+    ok("profile_path" not in mc,
+       "D19 мок: сверху нет profile_path (форма ответа TMDB)")
+    ec = extract_person_credits(mc)
+    ok(ec["name"] == "Test Actor", "D19: name — сверху")
+    ok(ec["films"] == [100, 101], "D19: films — из cast (дедуп, сортировка)")
+    ok(ec["profile_path"] == "/test123.jpg",
+       "D19: profile_path — первый непустой в cast[] (crew не в счёт)")
+    ok(extract_person_credits({"id": 1, "name": "X",
+                               "cast": [], "crew": []})
+       ["profile_path"] is None,
+       "D19: cast пуст → profile_path None (фолбэк person/{id})")
+    ok(extract_person_credits({"id": 1, "name": "X",
+                               "cast": [{"id": 5, "profile_path": ""}],
+                               "crew": []})["profile_path"] is None,
+       "D19: пустой profile_path в cast → None")
+    # D19: fetch_person_credits САМО (сеть замocked) — ловит возврат
+    # к извлечению из верхнего уровня мимо extract_*
+    real_get_json = get_json
+    try:
+        get_json = lambda *args, **kwargs: mc
+        pc = fetch_person_credits(None, 2879, None, None)
+        ok(pc is not None and pc["name"] == "Test Actor"
+           and pc["films"] == [100, 101]
+           and pc["profile_path"] == "/test123.jpg",
+           f"D19: fetch_person_credits — profile_path из cast[]: {pc}")
+        get_json = lambda *args, **kwargs: None
+        ok(fetch_person_credits(None, 2879, None, None) is None,
+           "D19: fetch_person_credits — 404 (get_json → None) → None")
+    finally:
+        get_json = real_get_json
+
     dump = json.dumps(bank, ensure_ascii=False)
     ok("api_key" not in dump.lower(), "банк: просочился ключ")
 
     print(f"SELFTEST OK: {checks} проверок "
-          f"(d1/d2/d3, схема+photos, детерминизм, пул=117)")
+          f"(d1/d2/d3, схема+photos, разбор D19, детерминизм, пул=117)")
 
 
 # ============================ фазы ============================
@@ -583,7 +651,9 @@ def run_phase1(key, pool, limiter, stats, errlog):
     прогон продолжается; 404 — инфо (stdout), не ошибка;
     массовый сбой (MASS_FAILURES подряд) — стоп.
     D13: имя актёра — из movie_credits, нет — фолбэк на person/{id}
-    (1 доп. запрос + WARNING); photos — profile_path из того же ответа.
+    (1 доп. запрос + WARNING). D19: photos — profile_path из cast[]
+    того же ответа (сверху его нет); person/{id} — только если cast
+    пуст (и/или в том же запросе фолбэка имени).
     → (filmographies, casts, coactors, pairs_d2, d1_count, names,
        cooccurrence, photos)"""
     print(f"1/3 Фильмографии {len(pool)} актёров...")
@@ -613,25 +683,46 @@ def run_phase1(key, pool, limiter, stats, errlog):
             else:
                 filmographies[a] = pc["films"]
                 name = pc["name"]
-                if not name:
-                    # D13: movie_credits без name — фолбэк на person/{id}
+                profile = pc.get("profile_path")
+                # D13: movie_credits без name — фолбэк на person/{id}
+                # (1 доп. запрос + WARNING). D19: profile_path — из
+                # cast[] (сверх него в movie_credits НЕТ); person/{id}
+                # — ещё и при ПУСТОМ cast (в cast[] profile_path не
+                # из чего взять); не хватает и имени и фото — один
+                # запрос на оба.
+                photo_fb = (not profile) and (not pc["films"])
+                if (not name) or photo_fb:
                     try:
-                        name = fetch_person_name(key, a, limiter, stats)
-                        if name:
-                            print(f"  WARNING: актёр {a} — в movie_credits "
-                                  f"нет name, взят из person/{a}: {name}")
-                        else:
+                        person = fetch_person(key, a, limiter, stats)
+                        if person:
+                            if not name:
+                                name = person.get("name")
+                                if name:
+                                    print(f"  WARNING: актёр {a} — "
+                                          f"в movie_credits нет name, "
+                                          f"взят из person/{a}: {name}")
+                            if photo_fb and not profile:
+                                profile = person.get("profile_path")
+                        elif not name:
                             errlog.note_notfound("actor", a)
                             print(f"  WARNING: актёр {a} — person/{a} тоже "
                                   f"404, имя-заглушка")
+                        elif photo_fb:
+                            print(f"  WARNING: актёр {a} — person/{a} 404, "
+                                  f"без фото")
                     except Exception as e:
                         r = errlog.record("actor", a, f"person/{a}",
                                           {"language": LANGUAGE}, e)
-                        print(f"  WARNING: актёр {a} — в movie_credits нет "
-                              f"name, person/{a} — {r} (имя-заглушка)")
+                        if not name:
+                            print(f"  WARNING: актёр {a} — в movie_credits "
+                                  f"нет name, person/{a} — {r} "
+                                  f"(имя-заглушка)")
+                        elif photo_fb:
+                            print(f"  WARNING: актёр {a} — person/{a} — "
+                                  f"{r} (без фото)")
                 names[a] = name or f"Actor {a}"
-                if pc.get("profile_path"):
-                    photos[a] = pc["profile_path"]
+                if profile:
+                    photos[a] = profile
         if i % 10 == 0 or i == len(pool):
             print(f"  {i}/{len(pool)}")
 
@@ -817,11 +908,13 @@ def main() -> None:
           f"(D13: >0 — данные/сеть портят имена)")
     print(f"Фото в банке (раздел photos): {len(photos)} из {len(pool)}")
     if not photos:
-        print("WARNING (D16): в банке нет фото (0 из "
+        print("WARNING (D16/D19): в банке нет фото (0 из "
               f"{len(pool)}) — при старте игры в auto-режиме у всех "
-              "актёров будет плейсхолдер вместо фото. Проверь: версия "
-              "скрипта с фичей фото D13 (коммит 08ff9ac или новее) и что "
-              "ответы TMDB movie_credits несут profile_path.")
+              "актёров будет плейсхолдер вместо фото (на телефоне "
+              "маскирует fallback D17). Проверь: версия скрипта с "
+              "фиксом D19 — profile_path из cast[] movie_credits "
+              "(версия 08ff9ac, до D19, НЕдостаточна) — и что в cast[] "
+              "ответов movie_credits есть непустые profile_path.")
     print(f"Выход: {opts['out']}")
 
     if opts["depth3"]:
