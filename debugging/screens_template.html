@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<!--
+  КиноНить — ШАБЛОН галереи экранов (см. docs/ui_mockups.md)
+  Как использовать:
+    1. Скопировать файл целиком в HTML-артефакт.
+    2. Заменить <h1> и .note под задачу.
+    3. В разделах <h2>…</h2> вставить кадры .phone-wrap по образцу демо ниже
+       (тексты — дословно из app/src/main/res/values/strings.xml).
+    4. Каждый кадр подписывать .phone-label: «маршрут · состояние».
+-->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>КиноНить — экраны</title>
+<style>
+  :root {
+    /* M3 dark fallback (Color.kt) */
+    --m3-surface: #1c1b1f;
+    --m3-surface-2: #2b2930;
+    --m3-surface-3: #36343b;
+    --m3-on: #e6e0e9;
+    --m3-on-var: #cac4d0;
+    --m3-primary: #d0bcff;
+    --m3-primary-c: #4f378b;
+    --m3-tertiary: #efb8c8;
+    --m3-outline: #938f99;
+  }
+  body { font-family: var(--font-sans, system-ui, sans-serif); margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; color: var(--color-text-primary); }
+  .note { color: var(--color-text-secondary); font-size: 13px; margin: 0 0 20px; max-width: 900px; }
+  h2 { font-size: 15px; color: var(--color-text-primary); margin: 28px 0 12px; border-bottom: 1px solid var(--color-border-tertiary); padding-bottom: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; }
+
+  /* ---- телефон ---- */
+  .phone-wrap { display: flex; flex-direction: column; gap: 6px; }
+  .phone-label { font-size: 12px; color: var(--color-text-secondary); text-align: center; font-family: var(--font-mono, monospace); }
+  .phone {
+    width: 248px; height: 470px; background: var(--m3-surface); color: var(--m3-on);
+    border-radius: 26px; border: 6px solid #000; overflow: hidden; position: relative;
+    display: flex; flex-direction: column; font-size: 12px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.35);
+  }
+  .appbar { display: flex; align-items: center; gap: 4px; padding: 14px 8px 10px 16px; min-height: 30px; }
+  .appbar .back { color: var(--m3-on); font-size: 16px; }
+  .appbar .title { font-size: 15px; font-weight: 500; flex: 1; }
+  .appbar .action { color: var(--m3-primary); font-size: 12px; padding: 6px 8px; }
+  .body { flex: 1; overflow: hidden; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+  /* ---- блоки ---- */
+  .banner { background: #3c3021; color: #ecc87a; border-radius: 6px; padding: 7px 14px; font-size: 11px; margin: 0 -14px; }
+  .card { background: var(--m3-surface-2); border-radius: 12px; padding: 10px 12px; }
+  .card .lbl, .lbl { color: var(--m3-primary); font-size: 11px; font-weight: 600; letter-spacing: .3px; }
+  .muted { color: var(--m3-on-var); }
+  .small { font-size: 11px; }
+  .btn { background: var(--m3-primary); color: var(--m3-primary-c); border: none; border-radius: 20px;
+         padding: 12px 16px; font-size: 13px; font-weight: 600; width: 100%; cursor: pointer; }
+  .btn.sm { padding: 9px 14px; font-size: 12px; }
+  .btn:disabled, .btn-out:disabled { opacity: .4; }
+  .btn-out { background: transparent; color: var(--m3-primary); border: 1px solid var(--m3-outline);
+             border-radius: 20px; padding: 10px 14px; font-size: 12px; font-weight: 500; width: 100%; }
+  .textbtn { background: none; border: none; color: var(--m3-primary); font-size: 12px; padding: 6px 10px; }
+  .row2 { display: flex; gap: 10px; } .row2 > * { flex: 1; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+
+  /* ---- актёры / фильмы ---- */
+  .hdr-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; }
+  .avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--m3-surface-3);
+            display: flex; align-items: center; justify-content: center; color: var(--m3-outline); font-size: 22px; }
+  .avatar.l64 { width: 64px; height: 64px; font-size: 26px; }
+  .avatar.l72 { width: 72px; height: 72px; font-size: 28px; }
+  .cur-actor { display: flex; align-items: center; gap: 12px; }
+  .cur-actor .nm { font-size: 14px; font-weight: 500; flex: 1; }
+  .steps-row { display: flex; justify-content: space-between; align-items: center; }
+  .timer { font-family: var(--font-mono, monospace); font-size: 13px; }
+  .badge { background: var(--m3-tertiary); color: #3c2a30; border-radius: 8px; font-size: 10px; font-weight: 700; padding: 2px 7px; }
+  .poster-card { display: flex; gap: 12px; align-items: center; }
+  .poster { width: 44px; height: 64px; border-radius: 6px; background: var(--m3-surface-3); flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; color: var(--m3-outline); font-size: 18px; }
+  .actor-row { display: flex; gap: 12px; align-items: center; }
+  .actor-row .nm { flex: 1; font-size: 13px; }
+
+  /* ---- состояния ---- */
+  .spinner { width: 34px; height: 34px; border-radius: 50%;
+             border: 3px solid var(--m3-surface-3); border-top-color: var(--m3-primary);
+             animation: spin .9s linear infinite; margin: 0 auto; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay { position: absolute; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .dialog { background: var(--m3-surface-2); border-radius: 20px; padding: 18px 16px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .dialog h3 { margin: 0; font-size: 14px; }
+  .dialog .d-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+
+  /* ---- спец. экраны ---- */
+  .home-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 0 8px; }
+  .home-hero .big { font-size: 24px; font-weight: 700; }
+  .status-ok { color: #a5d6a7; font-size: 11px; }
+  .status-err { color: #ef9a9a; font-size: 11px; }
+  .depth-opt { display: flex; align-items: center; gap: 10px; border: 1px solid var(--m3-outline); border-radius: 10px; padding: 9px 12px; }
+  .depth-opt.sel { border-color: var(--m3-primary); background: rgba(208,188,255,.1); }
+  .depth-num { width: 26px; height: 26px; border-radius: 50%; background: var(--m3-surface-3); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+  .depth-opt.sel .depth-num { background: var(--m3-primary); color: var(--m3-primary-c); }
+  .chain-item { display: flex; gap: 10px; align-items: flex-start; }
+  .chain-dot { width: 40px; flex-shrink: 0; text-align: center; font-size: 10px; color: var(--m3-primary); font-weight: 700; padding-top: 2px; }
+  .about-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--m3-surface-3); font-size: 11px; }
+  .sec { color: var(--m3-primary); font-size: 11px; font-weight: 600; margin-top: 4px; }
+  .rules-li { font-size: 11px; line-height: 1.45; }
+  .scheme { background: var(--m3-surface-2); border-radius: 10px; padding: 10px; text-align: center; font-size: 12px; color: var(--m3-tertiary); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>КиноНить — экраны (подставить задачу)</h1>
+<p class="note">Тексты — из <code>strings.xml</code>; цвета — M3 dark fallback (dynamic color на Android 12+ может отличаться); имена/фильмы — пример.</p>
+
+<h2>Группа экранов (заменить)</h2>
+<div class="row">
+
+  <!-- ===== ДЕМО-КАДР 1: Game · старт (образец «контентного» кадра) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><div class="title">КиноНить</div><span class="action">Сдаться</span></div>
+    <div class="body">
+      <div class="row2">
+        <div class="card hdr-card"><div class="lbl">СТАРТ</div><div class="avatar l72">👤</div><div>Имя актёра</div></div>
+        <div class="card hdr-card"><div class="lbl">ЦЕЛЬ</div><div class="avatar l72">👤</div><div>Имя актёра</div></div>
+      </div>
+      <div class="card">
+        <div class="lbl">ТЕКУЩИЙ АКТЁР</div>
+        <div class="cur-actor" style="margin-top:8px"><div class="avatar l64">👤</div><div class="nm">Имя актёра</div></div>
+        <div class="muted small" style="margin-top:8px">Шаг 1: выберите фильм с участием …</div>
+      </div>
+      <div class="steps-row"><div>Шагов: 0</div><div class="timer">00:00</div></div>
+      <div><div style="font-weight:600">Цепочка</div><div class="muted small">Пока нет шагов — выберите фильм</div></div>
+      <div style="flex:1"></div>
+      <button class="btn">Выбрать фильм</button>
+      <button class="btn-out" disabled>Отменить шаг</button>
+    </div>
+  </div><div class="phone-label">Game · старт</div></div>
+
+  <!-- ===== ДЕМО-КАДР 2: Loading (образец «состояния») ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Заголовок экрана</div></div>
+    <div class="body">
+      <div class="center"><div class="spinner"></div><div>Загрузка…</div></div>
+    </div>
+  </div><div class="phone-label">Экран · загрузка</div></div>
+
+  <!-- ===== ДЕМО-КАДР 3: Error + Empty (образцы) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Заголовок экрана</div></div>
+    <div class="body">
+      <div class="center">
+        <div style="font-weight:600">Заголовок ошибки</div>
+        <div class="muted small">Текст из error_* …</div>
+        <button class="btn sm" style="width:auto;padding:10px 28px">Повторить</button>
+      </div>
+    </div>
+  </div><div class="phone-label">Экран · ошибка</div></div>
+
+  <!-- Здесь вставить остальные кадры по образцу. -->
+
+</div>
+</body>
+</html>

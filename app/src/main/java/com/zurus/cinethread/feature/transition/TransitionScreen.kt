@@ -165,37 +165,34 @@ fun TransitionScreen(
 @Composable
 private fun TransitionPreview(content: TransitionUiState) {
     Card(modifier = Modifier.fillMaxWidth()) {
+        // D21c: ряд «A → M → B» заменён вертикальной колонкой: портреты 100.dp
+        // и постер 64×96 не влезали в ширину экрана, а «места много» — вниз.
         Column(
-            Modifier.padding(12.dp),
+            Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                PreviewActorNode(content.fromActor, isTarget = false)
-                ArrowText()
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(96.dp)) {
-                    content.movie?.let { movie ->
-                        com.zurus.cinethread.ui.components.MoviePoster(
-                            movie.posterUrl,
-                            Modifier.size(width = 54.dp, height = 72.dp),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            movie.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                        )
-                    }
+            PreviewActorNode(content.fromActor, isTarget = false)
+            DownArrowText()
+            content.movie?.let { movie ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    com.zurus.cinethread.ui.components.MoviePoster(
+                        movie.posterUrl,
+                        Modifier.size(width = 64.dp, height = 96.dp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        movie.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                    )
                 }
-                ArrowText()
-                PreviewActorNode(
-                    content.toActor,
-                    isTarget = content.toActor.tmdbId == content.session.targetActor.tmdbId,
-                )
             }
+            DownArrowText()
+            PreviewActorNode(
+                content.toActor,
+                isTarget = content.toActor.tmdbId == content.session.targetActor.tmdbId,
+            )
         }
     }
 }
@@ -203,8 +200,10 @@ private fun TransitionPreview(content: TransitionUiState) {
 @Composable
 private fun PreviewActorNode(actor: Actor, isTarget: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        ActorPhoto(actor.photoUrl, Modifier.size(56.dp), sizeDp = 56)
-        Spacer(Modifier.height(4.dp))
+        // D21c: 100.dp (было 56 → 72 в D21b — «переход точно надо увеличить»);
+        // вертикальная компоновка, имя maxLines=2 под фото.
+        ActorPhoto(actor.photoUrl, Modifier.size(100.dp), sizeDp = 100)
+        Spacer(Modifier.height(6.dp))
         Text(
             actor.name,
             style = MaterialTheme.typography.labelMedium,
@@ -222,12 +221,13 @@ private fun PreviewActorNode(actor: Actor, isTarget: Boolean) {
 }
 
 @Composable
-private fun ArrowText() {
+private fun DownArrowText() {
+    // D21c: «→» заменено «↓» (превью стало вертикальным).
     Text(
-        "→",
+        "↓",
         style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
     )
 }
 

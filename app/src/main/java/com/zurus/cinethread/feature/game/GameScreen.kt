@@ -227,7 +227,8 @@ private fun GameContent(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ActorPhoto(session.currentActor.photoUrl, Modifier.size(48.dp), sizeDp = 48)
+                    // D21c: 96.dp (было 48 → 64 в D21b — «ещё увеличим, места много»)
+                    ActorPhoto(session.currentActor.photoUrl, Modifier.size(96.dp), sizeDp = 96)
                     Spacer(Modifier.width(12.dp))
                     Text(
                         session.currentActor.name,
@@ -322,7 +323,9 @@ private fun ActorHeader(label: String, actor: Actor, modifier: Modifier) {
                 color = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.height(6.dp))
-            ActorPhoto(actor.photoUrl, Modifier.size(44.dp), sizeDp = 44)
+            // D21c: 100.dp (было 44 → 72 в D21b — «минимум 100»); карточка
+            // weight(1f) ≈ 160dp, имя (2 строки, centered) влезает.
+            ActorPhoto(actor.photoUrl, Modifier.size(100.dp), sizeDp = 100)
             Spacer(Modifier.height(6.dp))
             Text(
                 actor.name,
