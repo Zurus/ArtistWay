@@ -1,1 +1,1 @@
-set "TMDB_API_KEY=d6d16fde64ae1be9e36304f623d2625b" && python generate_pair_bank.py --limit 20 
+set "TMDB_API_KEY=d6d16fde64ae1be9e36304f623d2625b" && python generate_pair_bank.py --depth3 --yes
