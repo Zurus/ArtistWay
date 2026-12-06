@@ -32,6 +32,8 @@ import com.zurus.cinethread.domain.model.Actor
  * Карточка актёра в списке (docs/05_roadmap.md, пункт 4, компонент ActorCard):
  * фото (если есть), имя, пометка (например, «Цель»).
  *
+ * D21 (docs/debugging.md): фото 72.dp (было 56 — «почти ничего не видно»).
+ *
  * @param badge текст пометки (например, «Цель») или `null`.
  */
 @Composable
@@ -57,7 +59,8 @@ fun ActorCard(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ActorPhoto(actor.photoUrl, modifier = Modifier.size(56.dp))
+            // D21: 72.dp — лицо чётко различимо в списке.
+            ActorPhoto(actor.photoUrl, modifier = Modifier.size(72.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(

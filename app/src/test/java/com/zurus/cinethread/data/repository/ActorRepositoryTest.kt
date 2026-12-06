@@ -127,6 +127,62 @@ class ActorRepositoryTest : TmdbRepositoryTest() {
     }
 
     @Test
+    fun getActorMovies_unreleasedFilteredOut_releasedAndUnknownKept() = runBlocking {
+        // D20: fixedNow = 2023-11-14T22:13Z; даты подобраны однозначными
+        // для любой реалистичной зоны (локальная today: 11-14 или 11-15).
+        enqueue200(
+            filmographyResponse(
+                creditJson(201, "Past", "2023-11-13"),
+                creditJson(202, "Future", "2023-11-16"),
+                creditJson(203, "Unknown", releaseDate = null),
+                creditJson(204, "YearFuture", "2024"),
+                creditJson(205, "YearNow", "2023"),
+            ),
+        )
+
+        val result = actorRepository().getActorMovies(PERSON_ID)
+
+        val movies = (result as Result.Success).value
+        assertEquals(
+            "Невышедшие (дата/год в будущем) отфильтрованы, неизвестная дата — осталась",
+            listOf("Past", "YearNow", "Unknown"),
+            movies.map { it.title },
+        )
+        assertNotNull("Невышедший фильм в Room всё равно сохранён", movieDao.getById(202))
+        assertEquals("Кредиты всех фильмов сохранены", 5, actorMovieCreditDao.getByPersonId(PERSON_ID).size)
+    }
+
+    @Test
+    fun getActorMovies_releaseDateEqualToToday_kept() = runBlocking {
+        // D20: граница «сегодня» — фильм, вышедший сегодня, в подборке есть.
+        currentNow = 1_699_968_000_000L // 2023-11-14T12:00:00Z
+        enqueue200(
+            filmographyResponse(
+                creditJson(201, "Today", "2023-11-14"),
+                creditJson(202, "NextDay", "2023-11-15"),
+            ),
+        )
+
+        val result = actorRepository().getActorMovies(PERSON_ID)
+
+        val movies = (result as Result.Success).value
+        assertEquals(listOf("Today"), movies.map { it.title })
+    }
+
+    @Test
+    fun getActorMovies_staleRoom_unreleasedFilteredOnStalePath() = runBlocking {
+        // D20: фильтр работает и в ветке Room-кэша (офлайн, устаревшие данные).
+        insertStaleFilmography(301, "Stale Past", "2020-01-01")
+        insertStaleFilmography(302, "Stale Future", "2099-01-01")
+        enqueueError(500)
+
+        val result = actorRepository().getActorMovies(PERSON_ID)
+
+        val movies = (result as Result.Success).value
+        assertEquals("Из устаревшего кэша отдаются только вышедшие", listOf("Stale Past"), movies.map { it.title })
+    }
+
+    @Test
     fun getActor_success_returnsDomainActor() = runBlocking {
         enqueue200(personJson(PERSON_ID, "Some Actor", "/profile.jpg"))
 
@@ -191,7 +247,7 @@ class ActorRepositoryTest : TmdbRepositoryTest() {
 
     // --- Фикстуры ---
 
-    private suspend fun insertStaleFilmography(movieId: Int, title: String) {
+    private suspend fun insertStaleFilmography(movieId: Int, title: String, releaseDate: String? = null) {
         val staleAt = currentNow - STALE_AGE_MILLIS
         movieDao.upsertAll(
             listOf(
@@ -200,7 +256,7 @@ class ActorRepositoryTest : TmdbRepositoryTest() {
                     title = title,
                     originalTitle = null,
                     overview = null,
-                    releaseDate = null,
+                    releaseDate = releaseDate,
                     posterPath = null,
                     backdropPath = null,
                     runtime = null,

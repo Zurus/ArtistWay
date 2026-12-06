@@ -22,6 +22,10 @@
 Метод, фаза 1 (d=2):
   1. Фильмографии актёров: /person/{id}/movie_credits — только cast,
      без пагинации (точно как приложение: ActorRepositoryImpl).
+     D20: из films исключаются элементы cast с release_date > сегодня
+     (невышедшие фильмы не попадают в банк; release_date None/пусто —
+     остаётся). Точка фильтра — extract_person_credits(data, today),
+     чистая функция (selftest на моках).
   2. Составы фильмов: /movie/{id}/credits — только cast (crew игнорируем,
      MovieRepositoryImpl).
   3. Множества ко-актёров. Для каждой упорядоченной пары (A, B) без
@@ -67,6 +71,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
+from datetime import date
 
 # ============================ настройки ============================
 
@@ -285,37 +290,74 @@ def get_json(key, path, params, limiter, stats):
     raise RuntimeError(f"Не удалось получить {path} после 4 попыток (VPN?)")
 
 
-def extract_person_credits(data):
-    """D19: разбор ответа person/{id}/movie_credits (чистая функция —
+def is_released(release_date, today):
+    """D20: фильм уже вышел (не в будущем) на дату [today] (datetime.date)?
+    release_date в cast[] movie_credits — строка "ГГГГ-ММ-ДД" (редко
+    только "ГГГГ") или None/пусто. Неизвестная/нераспарсенная дата —
+    True (оставляем: неизвестность ≠ невышедший, как в приложении —
+    ReleaseDateFilter). Дата > today → False; только год — False лишь
+    при годе > текущем (текущий год — неизвестно, вышел ли).
+    → bool."""
+    rd = release_date.strip() if isinstance(release_date, str) else ""
+    if not rd:
+        return True
+    parts = rd.split("-")
+    try:
+        if len(parts) == 1 and len(rd) == 4:
+            return int(rd) <= today.year
+        if len(parts) == 3:
+            y, m, d = (int(p) for p in parts)
+            return date(y, m, d) <= today
+    except (ValueError, TypeError):
+        pass
+    return True
+
+
+def extract_person_credits(data, today=None):
+    """D19/D20: разбор ответа person/{id}/movie_credits (чистая функция —
     selftest на МОКЕ реальной формы).
     Форма ответа: сверху — id, name, cast[], crew[]; profile_path
     СВЕРХУ НЕТ (TMDB) — только внутри элементов cast[] (и в отдельном
     ответе person/{id}).
+    D20: если задан today (datetime.date) — из films исключаются
+    элементы cast с release_date > today (невышедшие фильмы: не в банке
+    и не на телефоне — в приложении тот же фильтр, ReleaseDateFilter);
+    release_date None/неизвестно — остаются. today=None — без фильтра
+    (сост. совместимость).
     → {"name", "films", "profile_path"}; profile_path — первый
-    непустой в cast[] (crew не в счёт)."""
+    непустой в cast[] (crew не в счёт) — независимо от даты выхода
+    (фото актёра, не фильма)."""
     cast = data.get("cast") or []
-    films = sorted({c["id"] for c in cast if c.get("id") is not None})
+    films = set()
+    for c in cast:
+        mid = c.get("id")
+        if mid is None:
+            continue
+        if today is not None and not is_released(c.get("release_date"), today):
+            continue
+        films.add(mid)
     profile_path = None
     for c in cast:
         pp = c.get("profile_path")
         if pp:
             profile_path = pp
             break
-    return {"name": data.get("name"), "films": films,
+    return {"name": data.get("name"), "films": sorted(films),
             "profile_path": profile_path}
 
 
-def fetch_person_credits(key, pid, limiter, stats):
+def fetch_person_credits(key, pid, limiter, stats, today=None):
     """Фильмография актёра (cast, без пагинации) — как в приложении.
     → {"name": str|None, "films": [movie_id...], "profile_path": str|None}
     или None при 404. D13: profile_path — для раздела photos банка;
     D19: из cast[] (в верхнем уровне movie_credits его нет —
-    0 доп. запросов)."""
+    0 доп. запросов). D20: today — фильтр невышедших (см.
+    extract_person_credits)."""
     data = get_json(key, f"person/{pid}/movie_credits",
                     {"language": LANGUAGE}, limiter, stats)
     if data is None:
         return None
-    return extract_person_credits(data)
+    return extract_person_credits(data, today)
 
 
 def fetch_person(key, pid, limiter, stats):
@@ -622,11 +664,49 @@ def selftest() -> None:
     finally:
         get_json = real_get_json
 
+    # D20: фильтр невышедших (release_date > сегодня) — чистая логика
+    # на фиксированной today (детерминизм: не от реальных часов).
+    t20 = date(2026, 12, 5)
+    ok(is_released(None, t20) is True, "D20: release_date None → оставить")
+    ok(is_released("", t20) is True, "D20: пустая release_date → оставить")
+    ok(is_released("garbage", t20) is True, "D20: нераспарсенная → оставить")
+    ok(is_released("2026-12-05", t20) is True, "D20: дата == сегодня → оставить")
+    ok(is_released("2026-12-06", t20) is False, "D20: дата > сегодня → исключить")
+    ok(is_released("2020-05-10", t20) is True, "D20: дата < сегодня → оставить")
+    ok(is_released("2099", t20) is False, "D20: только год, в будущем → исключить")
+    ok(is_released("2026", t20) is True, "D20: только год, текущий → оставить")
+    mc20 = {
+        "id": 2879, "name": "Test Actor",
+        "cast": [
+            {"id": 300, "release_date": "2026-12-06"},   # невышедший
+            {"id": 301, "release_date": "2026-12-05"},   # вышел сегодня
+            {"id": 302, "release_date": None},           # неизвестно
+            {"id": 303, "release_date": "2099"},         # только год
+        ],
+        "crew": [],
+    }
+    ec20 = extract_person_credits(mc20, t20)
+    ok(ec20["films"] == [301, 302],
+       f"D20: films без невышедших: {ec20['films']}")
+    ok(extract_person_credits(mc20, None)["films"] == [300, 301, 302, 303],
+       "D20: today=None — без фильтра (сост. совместимость)")
+    ok(extract_person_credits(mc20)["films"] == [300, 301, 302, 303],
+       "D20: today по умолчанию — без фильтра")
+    # D20: fetch_person_credits с today (сеть замocked)
+    real_get_json = get_json
+    try:
+        get_json = lambda *args, **kwargs: mc20
+        pc20 = fetch_person_credits(None, 2879, None, None, t20)
+        ok(pc20 is not None and pc20["films"] == [301, 302],
+           f"D20: fetch_person_credits фильтрует по today: {pc20}")
+    finally:
+        get_json = real_get_json
+
     dump = json.dumps(bank, ensure_ascii=False)
     ok("api_key" not in dump.lower(), "банк: просочился ключ")
 
     print(f"SELFTEST OK: {checks} проверок "
-          f"(d1/d2/d3, схема+photos, разбор D19, детерминизм, пул=117)")
+          f"(d1/d2/d3, схема+photos, разбор D19, фильтр D20, детерминизм, пул=117)")
 
 
 # ============================ фазы ============================
@@ -645,7 +725,7 @@ def load_key(cli_key):
         sys.exit("\nКлюч не задан — выход.")
 
 
-def run_phase1(key, pool, limiter, stats, errlog):
+def run_phase1(key, pool, limiter, stats, errlog, today):
     """Фильмографии + составы + пары d=2.
     D10: отдельная ошибка — пропуск актёра/фильма + лог (errlog),
     прогон продолжается; 404 — инфо (stdout), не ошибка;
@@ -654,6 +734,8 @@ def run_phase1(key, pool, limiter, stats, errlog):
     (1 доп. запрос + WARNING). D19: photos — profile_path из cast[]
     того же ответа (сверху его нет); person/{id} — только если cast
     пуст (и/или в том же запросе фолбэка имени).
+    D20: today — дата прогона; из films исключаются невышедшие
+    (release_date > today), как в приложении.
     → (filmographies, casts, coactors, pairs_d2, d1_count, names,
        cooccurrence, photos)"""
     print(f"1/3 Фильмографии {len(pool)} актёров...")
@@ -661,7 +743,7 @@ def run_phase1(key, pool, limiter, stats, errlog):
     consec = 0
     for i, a in enumerate(pool, 1):
         try:
-            pc = fetch_person_credits(key, a, limiter, stats)
+            pc = fetch_person_credits(key, a, limiter, stats, today)
         except Exception as e:  # D10: пропускаем, не прерываем прогон
             consec += 1
             r = errlog.record("actor", a, f"person/{a}/movie_credits",
@@ -768,9 +850,10 @@ def run_phase1(key, pool, limiter, stats, errlog):
 
 def run_phase2(key, pool, filmographies, coactors, cooccurrence, pairs_d2,
                limiter, stats, min_overlap, out_path, names, yes, errlog,
-               photos=None):
+               photos=None, today=None):
     """d=3 для пар без d=2: оценка + подтверждение + инкрементальные
-    сохранения. D10: ошибка при поиске d=3 — пара пропускается + лог."""
+    сохранения. D10: ошибка при поиске d=3 — пара пропускается + лог.
+    D20: today — фильтр невышедших при дозапросе фильмографий X."""
     pending = d3_pending(pool, filmographies, pairs_d2)
     if not pending:
         print("Фаза 2: пар без d=2 нет — делать нечего.")
@@ -798,7 +881,7 @@ def run_phase2(key, pool, filmographies, coactors, cooccurrence, pairs_d2,
     consec = 0
 
     def get_films(x):
-        pc = fetch_person_credits(key, x, limiter, stats)
+        pc = fetch_person_credits(key, x, limiter, stats, today)
         return pc["films"] if pc else []
 
     for i, (a, b) in enumerate(pending, 1):
@@ -888,9 +971,10 @@ def main() -> None:
     limiter, stats = RateLimiter(), Stats()
     errlog = ErrorLog(opts["error_log"])
     print(f"Лог ошибок: {errlog.path} (D10: отдельные ошибки — пропуск+лог)")
+    today = date.today()  # D20: фильтр невышедших (release_date > сегодня)
     (filmographies, casts, coactors, pairs_d2, d1_count,
      names, cooccurrence, photos) = run_phase1(key, pool, limiter, stats,
-                                               errlog)
+                                               errlog, today)
     save_bank(opts["out"], build_bank(pool, names, pairs_d2, photos))
 
     total = len(pool) * (len(pool) - 1)
@@ -920,7 +1004,8 @@ def main() -> None:
     if opts["depth3"]:
         d3_pairs = run_phase2(key, pool, filmographies, coactors, cooccurrence,
                               pairs_d2, limiter, stats, opts["d3_min_overlap"],
-                              opts["out"], names, opts["yes"], errlog, photos)
+                              opts["out"], names, opts["yes"], errlog, photos,
+                              today=today)
         print(f"\nПар d=3 в банке: {len(d3_pairs)} (всего "
               f"{len(pairs_d2) + len(d3_pairs)}; запросов всего="
               f"{stats.network}, время={stats.elapsed_min():.1f} мин)")

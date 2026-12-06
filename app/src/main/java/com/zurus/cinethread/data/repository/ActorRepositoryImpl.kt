@@ -21,12 +21,16 @@ import com.zurus.cinethread.domain.model.Actor
 import com.zurus.cinethread.domain.model.Movie
 import com.zurus.cinethread.domain.repository.ActorRepository
 import com.zurus.cinethread.data.time.Clock
+import com.zurus.cinethread.data.time.ReleaseDateFilter
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 import timber.log.Timber
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Реализация [ActorRepository] (docs/03_data_layer.md §5, «Порядок чтения»):
@@ -36,6 +40,12 @@ import java.io.IOException
  * - При сетевой ошибке возвращается устаревший Room-кэш, если он есть;
  *   иначе — классифицированная ошибка ([TmdbErrorMapper]).
  * - Записи с `id = null` не сохраняются и не возвращаются.
+ * - D20 (docs/debugging.md): `getActorMovies` возвращает только ВЫШЕДШИЕ
+ *   фильмы ([ReleaseDateFilter], обе ветки: сеть и Room-кэш). Невышедшие
+ *   (release_date в будущем) в Room всё равно пишутся: в день выхода они
+ *   появятся без нового запроса (в пределах TTL), а граф генерации пар
+ *   (BFS/д=2 через `GenCache`) и подборка (MoviePicker) не могут использовать
+ *   их, пока дата не наступила. releaseDate = null — остаётся.
  */
 @Singleton
 class ActorRepositoryImpl @Inject constructor(
@@ -152,6 +162,7 @@ class ActorRepositoryImpl @Inject constructor(
         }
 
         val movies = movieEntities.values.toList()
+            .filter { ReleaseDateFilter.isReleased(it.releaseDate, today()) } // D20
             .map { movieMapper.toDomain(it, imageBaseUrl()) }
             .sortedWith(filmographyComparator)
         filmographyCache.put(personId, movies)
@@ -161,6 +172,10 @@ class ActorRepositoryImpl @Inject constructor(
     // --- Вспомогательные функции ---
 
     private suspend fun imageBaseUrl(): String = configurationProvider.getImageBaseUrl()
+
+    /** D20: «сегодня» локальной зоны (фильтр невышедших фильмов). */
+    private fun today(): LocalDate =
+        Instant.ofEpochMilli(clock.nowMillis()).atZone(ZoneId.systemDefault()).toLocalDate()
 
     private fun List<ActorMovieCreditEntity>.isFresh(): Boolean {
         val newest = maxOf { it.fetchedAtMillis }
@@ -173,6 +188,7 @@ class ActorRepositoryImpl @Inject constructor(
         val imageBase = imageBaseUrl()
         return credits.mapNotNull { credit -> byId[credit.movieId] }
             .distinctBy { it.movieId }
+            .filter { ReleaseDateFilter.isReleased(it.releaseDate, today()) } // D20
             .map { movieMapper.toDomain(it, imageBase) }
             .sortedWith(filmographyComparator)
     }
