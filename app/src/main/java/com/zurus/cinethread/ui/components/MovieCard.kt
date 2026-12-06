@@ -31,7 +31,8 @@ import com.zurus.cinethread.domain.model.Movie
  * Карточка фильма в списке (docs/05_roadmap.md, пункт 4, компонент MovieCard):
  * постер (если есть), название, год.
  *
- * D21 (docs/debugging.md): постер 56×84.dp (было 44×64 — неудобно выбирать).
+ * D21 (docs/debugging.md): постер 56×84.dp (было 44×64 — неудобно выбирать);
+ * D21c (доп. «ещё увеличить»): 72×108.dp (2:3) — постер крупный, удобно выбирать.
  */
 @Composable
 fun MovieCard(
@@ -48,8 +49,8 @@ fun MovieCard(
             modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // D21: 56×84.dp (2:3) — постер чётко различим в списке.
-            MoviePoster(movie.posterUrl, modifier = Modifier.size(width = 56.dp, height = 84.dp))
+            // D21c: 72×108.dp (2:3; было 44×64 → 56×84) — постер крупный, удобно выбирать.
+            MoviePoster(movie.posterUrl, modifier = Modifier.size(width = 72.dp, height = 108.dp))
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(

@@ -71,9 +71,9 @@ fun ChainView(
                 text = stringResource(R.string.chain_collapsed_hint, hiddenCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 18.dp),
+                modifier = Modifier.padding(start = 28.dp),
             )
-            Button(onClick = { expanded = true }, modifier = Modifier.padding(start = 18.dp)) {
+            Button(onClick = { expanded = true }, modifier = Modifier.padding(start = 28.dp)) {
                 Text(stringResource(R.string.chain_show_all))
             }
         }
@@ -113,8 +113,9 @@ private fun ActorNode(
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (actor != null) {
-            ActorPhoto(actor.photoUrl, modifier = Modifier.size(36.dp), sizeDp = 36)
-            Spacer(Modifier.width(8.dp))
+            // D21c: 56.dp (было 36 — «новую цепочку увеличим»)
+            ActorPhoto(actor.photoUrl, modifier = Modifier.size(56.dp), sizeDp = 56)
+            Spacer(Modifier.width(10.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -149,18 +150,20 @@ private fun ActorNode(
 @Composable
 private fun MovieNode(movie: Movie?, title: String) {
     Row(
+        // D21c: отступ 28 (было 18) — под центр фото 56.dp в ActorNode
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 18.dp),
+        modifier = Modifier.padding(start = 28.dp),
     ) {
         Text(
             text = "▸",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         if (movie != null) {
-            MoviePoster(movie.posterUrl, Modifier.size(width = 22.dp, height = 32.dp))
-            Spacer(Modifier.width(8.dp))
+            // D21c: 32×48 (было 22×32, пропорция 2:3 сохранена)
+            MoviePoster(movie.posterUrl, Modifier.size(width = 32.dp, height = 48.dp))
+            Spacer(Modifier.width(10.dp))
         }
         Text(
             text = title,
