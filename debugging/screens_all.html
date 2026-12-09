@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<!--
+  КиноНить — ГАЛЕРЕЯ ЭКРАНОВ (финальная): все 12 маршрутов AppNavHost.
+  <head> и CSS-база — из debugging/screens_template.html + ДОБАВЛЕНИЯ (размеры
+  D21b/D21c, высоты кнопок 52/48dp, InfoRow). Группы: «Старт» (Home/Setup/Game),
+  «Игра» (MoviePicker/ActorPicker/Transition/Error), «Результат и прочее»
+  (Result/Chain/Rules/About). Один <body>.
+  Тексты — дословно из app/src/main/res/values/strings.xml; кадры 248×470.
+-->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>КиноНить — экраны</title>
+<style>
+  :root {
+    /* M3 dark fallback (Color.kt) */
+    --m3-surface: #1c1b1f;
+    --m3-surface-2: #2b2930;
+    --m3-surface-3: #36343b;
+    --m3-on: #e6e0e9;
+    --m3-on-var: #cac4d0;
+    --m3-primary: #d0bcff;
+    --m3-primary-c: #4f378b;
+    --m3-tertiary: #efb8c8;
+    --m3-outline: #938f99;
+  }
+  body { font-family: var(--font-sans, system-ui, sans-serif); margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; color: var(--color-text-primary); }
+  .note { color: var(--color-text-secondary); font-size: 13px; margin: 0 0 20px; max-width: 900px; }
+  h2 { font-size: 15px; color: var(--color-text-primary); margin: 28px 0 12px; border-bottom: 1px solid var(--color-border-tertiary); padding-bottom: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; }
+
+  /* ---- телефон ---- */
+  .phone-wrap { display: flex; flex-direction: column; gap: 6px; }
+  .phone-label { font-size: 12px; color: var(--color-text-secondary); text-align: center; font-family: var(--font-mono, monospace); }
+  .phone {
+    width: 248px; height: 470px; background: var(--m3-surface); color: var(--m3-on);
+    border-radius: 26px; border: 6px solid #000; overflow: hidden; position: relative;
+    display: flex; flex-direction: column; font-size: 12px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.35);
+  }
+  .appbar { display: flex; align-items: center; gap: 4px; padding: 14px 8px 10px 16px; min-height: 30px; }
+  .appbar .back { color: var(--m3-on); font-size: 16px; }
+  .appbar .title { font-size: 15px; font-weight: 500; flex: 1; }
+  .appbar .action { color: var(--m3-primary); font-size: 12px; padding: 6px 8px; }
+  .body { flex: 1; overflow: hidden; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+  /* ---- блоки ---- */
+  .banner { background: #3c3021; color: #ecc87a; border-radius: 6px; padding: 7px 14px; font-size: 11px; margin: 0 -14px; }
+  .card { background: var(--m3-surface-2); border-radius: 12px; padding: 10px 12px; }
+  .card .lbl, .lbl { color: var(--m3-primary); font-size: 11px; font-weight: 600; letter-spacing: .3px; }
+  .muted { color: var(--m3-on-var); }
+  .small { font-size: 11px; }
+  .btn { background: var(--m3-primary); color: var(--m3-primary-c); border: none; border-radius: 20px;
+         padding: 12px 16px; font-size: 13px; font-weight: 600; width: 100%; cursor: pointer; }
+  .btn.sm { padding: 9px 14px; font-size: 12px; }
+  .btn:disabled, .btn-out:disabled { opacity: .4; }
+  .btn-out { background: transparent; color: var(--m3-primary); border: 1px solid var(--m3-outline);
+             border-radius: 20px; padding: 10px 14px; font-size: 12px; font-weight: 500; width: 100%; }
+  .textbtn { background: none; border: none; color: var(--m3-primary); font-size: 12px; padding: 6px 10px; }
+  .row2 { display: flex; gap: 10px; } .row2 > * { flex: 1; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+
+  /* ---- актёры / фильмы ---- */
+  .hdr-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; }
+  .avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--m3-surface-3);
+            display: flex; align-items: center; justify-content: center; color: var(--m3-outline); font-size: 22px; }
+  .avatar.l64 { width: 64px; height: 64px; font-size: 26px; }
+  .avatar.l72 { width: 72px; height: 72px; font-size: 28px; }
+  .cur-actor { display: flex; align-items: center; gap: 12px; }
+  .cur-actor .nm { font-size: 14px; font-weight: 500; flex: 1; }
+  .steps-row { display: flex; justify-content: space-between; align-items: center; }
+  .timer { font-family: var(--font-mono, monospace); font-size: 13px; }
+  .badge { background: var(--m3-tertiary); color: #3c2a30; border-radius: 8px; font-size: 10px; font-weight: 700; padding: 2px 7px; }
+  .poster-card { display: flex; gap: 12px; align-items: center; }
+  .poster { width: 44px; height: 64px; border-radius: 6px; background: var(--m3-surface-3); flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; color: var(--m3-outline); font-size: 18px; }
+  .actor-row { display: flex; gap: 12px; align-items: center; }
+  .actor-row .nm { flex: 1; font-size: 13px; }
+
+  /* ---- состояния ---- */
+  .spinner { width: 34px; height: 34px; border-radius: 50%;
+             border: 3px solid var(--m3-surface-3); border-top-color: var(--m3-primary);
+             animation: spin .9s linear infinite; margin: 0 auto; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay { position: absolute; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .dialog { background: var(--m3-surface-2); border-radius: 20px; padding: 18px 16px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .dialog h3 { margin: 0; font-size: 14px; }
+  .dialog .d-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+
+  /* ---- спец. экраны ---- */
+  .home-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 0 8px; }
+  .home-hero .big { font-size: 24px; font-weight: 700; }
+  .status-ok { color: #a5d6a7; font-size: 11px; }
+  .status-err { color: #ef9a9a; font-size: 11px; }
+  .depth-opt { display: flex; align-items: center; gap: 10px; border: 1px solid var(--m3-outline); border-radius: 10px; padding: 9px 12px; }
+  .depth-opt.sel { border-color: var(--m3-primary); background: rgba(208,188,255,.1); }
+  .depth-num { width: 26px; height: 26px; border-radius: 50%; background: var(--m3-surface-3); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+  .depth-opt.sel .depth-num { background: var(--m3-primary); color: var(--m3-primary-c); }
+  .chain-item { display: flex; gap: 10px; align-items: flex-start; }
+  .chain-dot { width: 40px; flex-shrink: 0; text-align: center; font-size: 10px; color: var(--m3-primary); font-weight: 700; padding-top: 2px; }
+  .about-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--m3-surface-3); font-size: 11px; }
+  .sec { color: var(--m3-primary); font-size: 11px; font-weight: 600; margin-top: 4px; }
+  .rules-li { font-size: 11px; line-height: 1.45; }
+  .scheme { background: var(--m3-surface-2); border-radius: 10px; padding: 10px; text-align: center; font-size: 12px; color: var(--m3-tertiary); font-weight: 600; }
+
+  /* ==== ДОБАВЛЕНИЯ к CSS шаблона (нужны для группы «Старт»; базовый кит не тронут) ====
+     Размеры по коду (D21b/D21c): 100dp/96dp > 56dp → ×0.69 под кадр 248px
+     (та же конвенция, что в debugging/screens_my.html). */
+  .avatar.l69 { width: 69px; height: 69px; font-size: 26px; } /* 100dp × 0.69 (GameScreen.ActorHeader) */
+  .avatar.l66 { width: 66px; height: 66px; font-size: 25px; } /* 96dp × 0.69 («Текущий актёр») */
+  .fchip { display: inline-flex; align-items: center; border: 1px solid var(--m3-outline); border-radius: 9px;
+           padding: 8px 12px; font-size: 12px; color: var(--m3-on-var); } /* M3 FilterChip */
+  .fchip.sel { background: #4a4458; border-color: transparent; color: #e8def8; }
+  .fchip.sel::before { content: "✓"; margin-right: 6px; font-size: 11px; }
+  .tnear { font-size: 11px; color: var(--m3-tertiary); } /* game_target_near */
+  .fade { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 30px;
+          background: linear-gradient(transparent, rgba(28,27,31,.95)); pointer-events: none; border-radius: 0 0 18px 18px; }
+
+  /* ==== ДОБАВЛЕНИЯ для группы «Игра» (MoviePicker/ActorPicker/Transition/Error; по коду, D21/D21c; базовый кит не тронут) ==== */
+  .avatar.l50 { width: 50px; height: 50px; font-size: 19px; } /* 72dp × 0.69 (ActorCard, D21) */
+  .poster.p50 { width: 50px; height: 74px; font-size: 15px; } /* 72×108 × 0.69 (MovieCard, D21c) */
+  .poster.p66 { width: 44px; height: 66px; font-size: 13px; } /* 64×96 × 0.69 (превью Transition, D21c) */
+  .vprev { display: flex; flex-direction: column; align-items: center; } /* TransitionPreview: вертикальная колонка A↓M↓B */
+  .down { color: var(--m3-on-var); font-size: 22px; line-height: 1; padding: 4px 0; } /* «↓» titleLarge, muted */
+  .vcard { background: #3c3021; color: #ecc87a; border-radius: 12px; padding: 12px; font-size: 12px; text-align: left; } /* ValidationCard: Card errorContainer, bodyMedium, padding 12 */
+  .pill { background: var(--m3-primary); color: var(--m3-primary-c); border-radius: 999px; padding: 4px 10px;
+          font-size: 12px; font-weight: 500; white-space: nowrap; flex-shrink: 0; } /* бейдж «Цель»: CircleShape, primary/onPrimary, labelMedium, padding 10×4 */
+  .card.tg { background: var(--m3-primary-c); } /* ActorCard с badge — контейнер primaryContainer */
+  .fade-top { position: absolute; left: 6px; right: 6px; top: 6px; height: 30px;
+              background: linear-gradient(rgba(28,27,31,.95), transparent); pointer-events: none; border-radius: 18px 18px 0 0; }
+
+  /* ==== ДОБАВЛЕНИЯ для группы «Результат и прочее» (по коду; базовый кит не тронут) ==== */
+  .avatar.l44 { width: 44px; height: 44px; font-size: 17px; } /* 44dp (ResultActorCard / NonWinActorCard) */
+  .chip-m { flex: 1; text-align: center; font-size: 11px; font-weight: 500; color: var(--m3-primary); padding: 5px 0; }
+  /* ResultMetricChip: Column(padding 12), titleMedium primary — без фона */
+  .info-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 10px; line-height: 1.3; color: var(--m3-on-var); }
+  /* InfoRow: label bodyMedium muted weight 1f + значение bodyMedium maxLines=2 end */
+  .info-row .v { flex-shrink: 0; max-width: 58%; text-align: right; color: var(--m3-on); }
+  .info-note { font-size: 10px; color: var(--m3-on-var); line-height: 1.3; margin: 2px 0 4px; } /* note: bodySmall muted */
+
+  /* ==== СВЕРКА: высоты кнопок по коду — Button 52dp / OutlinedButton 48dp (×0.69 → 36/33px) ==== */
+  .btn { min-height: 36px; padding: 8px 16px; display: flex; align-items: center; justify-content: center; }
+  .btn-out { min-height: 33px; padding: 7px 14px; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<h1>КиноНить — экраны и состояния: группы «Старт», «Игра», «Результат и прочее» (все 12 маршрутов)</h1>
+<p class="note">Тексты — дословно из <code>strings.xml</code> (плейсхолдеры %1$d/%2$s заполнены примерами: глубина 3, имена актёров, время, названия фильмов и состав). Размеры — по коду (D21b/D21c): старт/цель в игре — 100dp, «Текущий актёр» — 96dp, ActorCard — 72dp, MovieCard — 72×108dp, превью Transition — 100dp + постер 64×96dp, ChainView — 56dp + постер 32×48dp, карточки Result — 44dp; кнопки Button/OutlinedButton — 52/48dp; элементы &gt;56dp уменьшены ×0.69 под кадр 248px (100→69px, 96→66px, 72→50px, 72×108→50×74px, 64×96→44×66px). Цвета — M3 dark fallback (<code>Color.kt</code>); dynamic color на Android 12+ может отличаться. Имена актёров, фильмы, таймер и значения на «О пользователе» — <b>пример</b>. <code>.fade</code>/<code>.fade-top</code> — продолжение скролла: высокие экраны (transition, rules, about, result) показаны кадрами «верх»/«низ».</p>
+
+<h2>Старт</h2>
+<div class="row">
+
+  <!-- ===== 1. Home · loading ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="home-hero">
+      <div class="big" style="color:var(--m3-primary)">КиноНить</div>
+      <div class="muted small" style="max-width:210px;line-height:1.35">Постройте цепочку от одного актёра к другому через фильмы</div>
+      <div style="height:16px"></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="spinner" style="width:16px;height:16px;border-width:2px;margin:0;flex-shrink:0"></div>
+        <span class="muted small">Проверяем подключение…</span>
+      </div>
+      <div style="height:16px"></div>
+      <div style="width:100%;display:flex;flex-direction:column;gap:8px">
+        <button class="btn">Начать игру</button>
+        <button class="btn-out">Как играть</button>
+        <button class="textbtn" style="width:100%">О пользователе</button>
+      </div>
+    </div>
+  </div><div class="phone-label">home · loading</div></div>
+
+  <!-- ===== 2. Home · TMDB доступен (+ активная партия) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="home-hero">
+      <div class="big" style="color:var(--m3-primary)">КиноНить</div>
+      <div class="muted small" style="max-width:210px;line-height:1.35">Постройте цепочку от одного актёра к другому через фильмы</div>
+      <div style="height:16px"></div>
+      <div style="display:flex;align-items:center;gap:8px;width:100%">
+        <span style="width:10px;height:10px;border-radius:50%;background:var(--m3-primary);flex-shrink:0;display:inline-block"></span>
+        <span class="muted small" style="flex:1;text-align:left">Данные TMDB доступны</span>
+      </div>
+      <div style="height:16px"></div>
+      <div style="width:100%;display:flex;flex-direction:column;gap:8px">
+        <button class="btn">Продолжить игру</button>
+        <button class="btn">Начать игру</button>
+        <button class="btn-out">Как играть</button>
+        <button class="textbtn" style="width:100%">О пользователе</button>
+      </div>
+    </div>
+  </div><div class="phone-label">home · TMDB доступен (+ активная партия)</div></div>
+
+  <!-- ===== 3. Home · TMDB недоступен ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="home-hero">
+      <div class="big" style="color:var(--m3-primary)">КиноНить</div>
+      <div class="muted small" style="max-width:210px;line-height:1.35">Постройте цепочку от одного актёра к другому через фильмы</div>
+      <div style="height:16px"></div>
+      <div style="display:flex;align-items:center;gap:8px;width:100%">
+        <span style="width:10px;height:10px;border-radius:50%;background:#ef9a9a;flex-shrink:0;display:inline-block"></span>
+        <span class="status-err" style="flex:1;text-align:left">Не удалось подключиться к TMDB</span>
+        <button class="textbtn" style="padding:4px 6px">Повторить подключение</button>
+      </div>
+      <div style="height:16px"></div>
+      <div style="width:100%;display:flex;flex-direction:column;gap:8px">
+        <button class="btn">Начать игру</button>
+        <button class="btn-out">Как играть</button>
+        <button class="textbtn" style="width:100%">О пользователе</button>
+      </div>
+    </div>
+  </div><div class="phone-label">home · TMDB недоступен</div></div>
+
+  <!-- ===== 4. Setup · выбор глубины (3 — предупреждение) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body"><div class="center" style="gap:0">
+      <div style="font-size:17px;font-weight:600">Новая партия</div>
+      <div style="height:16px"></div>
+      <div style="font-size:14px;font-weight:600">Глубина пары</div>
+      <div class="muted small" style="margin-top:4px;line-height:1.35">Сколько фильмов придётся найти, чтобы дойти от стартового актёра до целевого</div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <span class="fchip">2</span><span class="fchip sel">3</span><span class="fchip">4</span>
+      </div>
+      <div class="muted small" style="margin-top:12px;line-height:1.35">На медленном соединении подбор такой пары может занять несколько минут</div>
+      <div style="height:24px"></div>
+      <button class="btn">Подобрать пару</button>
+      <button class="btn-out" style="margin-top:8px">Назад</button>
+    </div></div>
+  </div><div class="phone-label">game_setup · выбор глубины (3 — предупреждение)</div></div>
+
+  <!-- ===== 5. Setup · loading ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body">
+      <div class="center"><div class="spinner"></div><div>Подбираем пару глубины 3…</div></div>
+    </div>
+  </div><div class="phone-label">game_setup · loading</div></div>
+
+  <!-- ===== 6. Setup · error ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body">
+      <div class="center">
+        <div style="font-weight:500;max-width:180px">Не удалось подобрать пару. Проверьте соединение и попробуйте ещё раз.</div>
+        <button class="btn" style="width:auto;padding:10px 28px">Повторить</button>
+      </div>
+    </div>
+  </div><div class="phone-label">game_setup · error</div></div>
+
+  <!-- ===== 7. Game · старт ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><div class="title">КиноНить</div><span class="action">Сдаться</span></div>
+    <div class="body" style="padding:10px 14px;gap:8px">
+      <div class="row2">
+        <div class="card hdr-card" style="padding:9px 6px"><div class="lbl">Старт</div><div class="avatar l69">👤</div><div style="font-size:12px">Том Хэнкс</div></div>
+        <div class="card hdr-card" style="padding:9px 6px"><div class="lbl">Цель</div><div class="avatar l69">👤</div><div style="font-size:12px">Хоакин Феникс</div></div>
+      </div>
+      <div class="card">
+        <div class="lbl">Текущий актёр</div>
+        <div class="cur-actor" style="margin-top:8px"><div class="avatar l66">👤</div><div class="nm" style="font-size:13px">Том Хэнкс</div></div>
+        <div class="muted small" style="margin-top:8px">Шаг 1: выберите фильм с участием Том Хэнкс</div>
+      </div>
+      <div class="steps-row"><div>Шагов: 0</div><div class="timer">00:00</div></div>
+      <div><div style="font-weight:600">Цепочка</div><div class="muted small">Пока нет шагов — выберите фильм</div></div>
+      <div style="flex:1"></div>
+      <button class="btn">Выбрать фильм</button>
+      <button class="btn-out" disabled>Отменить шаг</button>
+      <button class="btn-out" style="margin-top:8px">Сдаться</button>
+    </div>
+  </div><div class="phone-label">game/{sessionId} · старт</div></div>
+
+  <!-- ===== 8. Game · loading ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><div class="title">КиноНить</div><span class="action">Сдаться</span></div>
+    <div class="body">
+      <div class="center"><div class="spinner"></div><div>Загрузка…</div></div>
+    </div>
+  </div><div class="phone-label">game/{sessionId} · loading</div></div>
+
+  <!-- ===== 9. Game · оффлайн (баннер) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><div class="title">КиноНить</div><span class="action">Сдаться</span></div>
+    <div class="body" style="padding:10px 14px;gap:8px">
+      <div class="banner">Нет сети — показываются сохранённые данные</div>
+      <div class="row2">
+        <div class="card hdr-card" style="padding:9px 6px"><div class="lbl">Старт</div><div class="avatar l69">👤</div><div style="font-size:12px">Том Хэнкс</div></div>
+        <div class="card hdr-card" style="padding:9px 6px"><div class="lbl">Цель</div><div class="avatar l69">👤</div><div style="font-size:12px">Хоакин Феникс</div></div>
+      </div>
+      <div class="card">
+        <div class="lbl">Текущий актёр</div>
+        <div class="cur-actor" style="margin-top:8px"><div class="avatar l66">👤</div><div class="nm" style="font-size:13px">Том Хэнкс</div></div>
+        <div class="muted small" style="margin-top:8px">Шаг 1: выберите фильм с участием Том Хэнкс</div>
+      </div>
+      <div class="steps-row"><div>Шагов: 0</div><div class="timer">00:00</div></div>
+      <div class="tnear">Цель достижима одним переходом</div>
+      <div><div style="font-weight:600">Цепочка</div><div class="muted small">Пока нет шагов — выберите фильм</div></div>
+      <div style="flex:1"></div>
+      <button class="btn">Выбрать фильм</button>
+      <button class="btn-out" disabled>Отменить шаг</button>
+      <div class="fade"></div>
+    </div>
+  </div><div class="phone-label">game/{sessionId} · оффлайн (баннер)</div></div>
+
+  <!-- ===== 10. Game · DeadEnd-диалог (canUndo: цепочка непустая) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><div class="title">КиноНить</div><span class="action">Сдаться</span></div>
+    <div class="body" style="padding:10px 14px;gap:8px">
+      <div class="card">
+        <div class="lbl">Текущий актёр</div>
+        <div class="cur-actor" style="margin-top:8px"><div class="avatar l66">👤</div><div class="nm" style="font-size:13px">Салли Филд</div></div>
+      </div>
+      <div class="steps-row"><div>Шагов: 1</div><div class="timer">01:24</div></div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Том Хэнкс</div><div style="font-size:11px;font-weight:600;color:var(--m3-primary);flex-shrink:0">Старт</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Форрест Гамп»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Салли Филд</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 1</div></div>
+      </div>
+      <div class="fade"></div>
+    </div>
+    <div class="overlay"><div class="dialog">
+      <h3>Нет доступных переходов</h3>
+      <div class="muted small" style="font-size:12px">У этого актёра нет доступных фильмов.</div>
+      <div class="d-actions">
+        <button class="textbtn">Отменить шаг</button>
+        <button class="textbtn">Сдаться</button>
+        <button class="textbtn">Новая партия</button>
+      </div>
+    </div></div>
+  </div><div class="phone-label">game/{sessionId} · DeadEnd-диалог (canUndo)</div></div>
+
+  <!-- ===== 11. Game · диалог сдачи ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><div class="title">КиноНить</div><span class="action">Сдаться</span></div>
+    <div class="body" style="padding:10px 14px;gap:8px">
+      <div class="card">
+        <div class="lbl">Текущий актёр</div>
+        <div class="cur-actor" style="margin-top:8px"><div class="avatar l66">👤</div><div class="nm" style="font-size:13px">Салли Филд</div></div>
+      </div>
+      <div class="steps-row"><div>Шагов: 1</div><div class="timer">01:24</div></div>
+      <div class="fade"></div>
+    </div>
+    <div class="overlay"><div class="dialog">
+      <h3>Завершить партию?</h3>
+      <div class="muted small" style="font-size:12px">Партия будет завершена как «сдана». Начать новую можно в любой момент.</div>
+      <div class="d-actions" style="flex-direction:row;justify-content:flex-end;gap:8px">
+        <button class="textbtn">Продолжить</button>
+        <button class="textbtn">Сдаться</button>
+      </div>
+    </div></div>
+  </div><div class="phone-label">game/{sessionId} · диалог сдачи</div></div>
+
+</div>
+
+<h2>Игра</h2>
+<div class="row">
+
+  <!-- ===== 12. MoviePicker · список ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Выберите фильм</div></div>
+    <div class="body" style="padding:12px 16px 16px;gap:12px">
+      <div class="muted small" style="padding-bottom:4px">с участием Салли Филд</div>
+      <div class="card" style="padding:10px"><div class="poster-card">
+        <div class="poster p50">▦</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px">«Форрест Гамп»</div><div class="muted" style="font-size:12px">1994</div></div>
+      </div></div>
+      <div class="card" style="padding:10px"><div class="poster-card">
+        <div class="poster p50">▦</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px">«Маленькие женщины»</div><div class="muted" style="font-size:12px">1994</div></div>
+      </div></div>
+      <div class="card" style="padding:10px"><div class="poster-card">
+        <div class="poster p50">▦</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px">«Крик»</div><div class="muted" style="font-size:12px">без года</div></div>
+      </div></div>
+    </div>
+    <div class="fade"></div>
+  </div><div class="phone-label">movie_picker/{sessionId} · список</div></div>
+
+  <!-- ===== 13. MoviePicker · empty ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Выберите фильм</div></div>
+    <div class="body"><div class="center">
+      <div style="font-weight:500;max-width:190px">У этого актёра нет доступных фильмов для продолжения</div>
+      <div class="muted" style="font-size:12px">Вернитесь назад или завершите партию</div>
+      <button class="btn" style="width:auto;padding:10px 28px;margin-top:4px">Назад</button>
+    </div></div>
+  </div><div class="phone-label">movie_picker/{sessionId} · empty</div></div>
+
+  <!-- ===== 14. MoviePicker · error ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Выберите фильм</div></div>
+    <div class="body"><div class="center">
+      <div style="font-weight:500">Не удалось загрузить фильмы актёра</div>
+      <div class="muted" style="font-size:12px">Сбой сети. Проверьте соединение и повторите.</div>
+      <button class="btn" style="width:auto;padding:10px 28px;margin-top:4px">Повторить</button>
+    </div></div>
+  </div><div class="phone-label">movie_picker/{sessionId} · error</div></div>
+
+  <!-- ===== 15. ActorPicker · список (цель в касте) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Кого выберете</div></div>
+    <div class="body" style="padding:12px 16px 16px;gap:12px">
+      <div class="muted small" style="padding-bottom:4px">из фильма «Маленькие женщины»</div>
+      <div class="card" style="padding:10px 12px"><div class="actor-row">
+        <div class="avatar l50">👤</div><div class="nm" style="font-size:14px">Винона Райдер</div>
+      </div></div>
+      <div class="card tg" style="padding:10px 12px"><div class="actor-row">
+        <div class="avatar l50">👤</div><div class="nm" style="font-size:14px">Хоакин Феникс</div><span class="pill">Цель</span>
+      </div></div>
+      <div class="card" style="padding:10px 12px"><div class="actor-row">
+        <div class="avatar l50">👤</div><div class="nm" style="font-size:14px">Кирстен Данст</div>
+      </div></div>
+      <div class="card" style="padding:10px 12px"><div class="actor-row">
+        <div class="avatar l50">👤</div><div class="nm" style="font-size:14px">Клэр Дэнс</div>
+      </div></div>
+    </div>
+    <div class="fade"></div>
+  </div><div class="phone-label">actor_picker/{sessionId}/{movieId} · список («Цель» в касте)</div></div>
+
+  <!-- ===== 16. ActorPicker · empty ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Кого выберете</div></div>
+    <div class="body"><div class="center">
+      <div style="font-weight:500;max-width:190px">В этом фильме не найдено других актёров</div>
+      <div class="muted" style="font-size:12px">Вернитесь назад и выберите другой фильм</div>
+      <button class="btn" style="width:auto;padding:10px 28px;margin-top:4px">Назад</button>
+    </div></div>
+  </div><div class="phone-label">actor_picker/{sessionId}/{movieId} · empty</div></div>
+
+  <!-- ===== 17. ActorPicker · error ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Кого выберете</div></div>
+    <div class="body"><div class="center">
+      <div style="font-weight:500">Не удалось загрузить актёров фильма</div>
+      <div class="muted" style="font-size:12px">Сбой сети. Проверьте соединение и повторите.</div>
+      <button class="btn" style="width:auto;padding:10px 28px;margin-top:4px">Повторить</button>
+    </div></div>
+  </div><div class="phone-label">actor_picker/{sessionId}/{movieId} · error</div></div>
+
+  <!-- ===== 18. Transition · confirm (верх: превью) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Подтвердите переход</div></div>
+    <div class="body" style="padding:12px 16px;gap:12px">
+      <div class="card" style="padding:16px"><div class="vprev">
+        <div class="avatar l69">👤</div>
+        <div style="font-size:12px;margin-top:6px">Салли Филд</div>
+        <div class="down">↓</div>
+        <div class="poster p66">▦</div>
+        <div style="font-size:12px;margin-top:4px">«Маленькие женщины»</div>
+        <div class="down">↓</div>
+        <div class="avatar l69">👤</div>
+        <div style="font-size:12px;margin-top:6px">Хоакин Феникс</div>
+        <div style="font-size:10px;color:var(--m3-primary);margin-top:2px">Цель</div>
+      </div></div>
+      <div style="font-weight:600">Новая цепочка</div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Том Хэнкс</div><div style="font-size:11px;font-weight:600;color:var(--m3-primary);flex-shrink:0">Старт</div></div>
+      </div>
+    </div>
+    <div class="fade"></div>
+  </div><div class="phone-label">transition/{sessionId}/{movieId}/{toActorId} · confirm (верх: превью)</div></div>
+
+  <!-- ===== 19. Transition · confirm (низ: кнопки) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Подтвердите переход</div></div>
+    <div class="body" style="padding:12px 16px;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm">Салли Филд</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 1</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Маленькие женщины»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Хоакин Феникс</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0;text-align:right">Шаг 2<br><span style="font-weight:600;color:var(--m3-primary)">Цель</span></div></div>
+      </div>
+      <div style="height:8px"></div>
+      <button class="btn">✓&nbsp;Подтвердить</button>
+      <button class="btn-out">Отменить</button>
+    </div>
+    <div class="fade-top"></div>
+  </div><div class="phone-label">transition/{sessionId}/{movieId}/{toActorId} · confirm (низ: кнопки)</div></div>
+
+  <!-- ===== 20. Transition · invalid (низ: ValidationCard) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Подтвердите переход</div></div>
+    <div class="body" style="padding:12px 16px;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm">Салли Филд</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 1</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Маленькие женщины»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Том Хэнкс</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 2</div></div>
+      </div>
+      <div class="vcard">Этот актёр уже есть в цепочке.</div>
+      <div style="height:8px"></div>
+      <button class="btn-out">Отменить</button>
+    </div>
+    <div class="fade-top"></div>
+  </div><div class="phone-label">transition/{sessionId}/{movieId}/{toActorId} · invalid (низ: причина)</div></div>
+
+  <!-- ===== 21. Error · network (retry) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body" style="padding:24px"><div class="center" style="gap:0">
+      <div style="font-size:17px;font-weight:600">Нет соединения</div>
+      <div class="muted" style="font-size:13px;margin-top:12px">Не удалось подключиться к базе фильмов. Проверьте интернет и попробуйте снова.</div>
+      <button class="btn" style="margin-top:32px">Повторить</button>
+      <button class="btn-out" style="margin-top:12px">В меню</button>
+    </div></div>
+  </div><div class="phone-label">error/network · retry</div></div>
+
+  <!-- ===== 22. Error · not_found (без «Повторить») ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body" style="padding:24px"><div class="center" style="gap:0">
+      <div style="font-size:17px;font-weight:600">Партия не найдена</div>
+      <div class="muted" style="font-size:13px;margin-top:12px">Данные партии не найдены в хранилище. Начните новую игру.</div>
+      <button class="btn-out" style="margin-top:12px">В меню</button>
+    </div></div>
+  </div><div class="phone-label">error/not_found · без «Повторить»</div></div>
+
+</div>
+
+<h2>Результат и прочее</h2>
+<div class="row">
+
+  <!-- ===== 23. Result · победа (верх: заголовок, карточки 44dp, метрики, цепочка) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body" style="padding:10px 16px;gap:8px">
+      <div style="font-size:17px;font-weight:600;color:var(--m3-primary);text-align:center">Цель достигнута!</div>
+      <div class="row2">
+        <div class="card hdr-card" style="padding:8px 6px"><div class="lbl">Старт</div><div class="avatar l44">👤</div><div style="font-size:11px">Том Хэнкс</div></div>
+        <div class="card hdr-card" style="padding:8px 6px"><div class="lbl">Цель</div><div class="avatar l44">👤</div><div style="font-size:11px">Хоакин Феникс</div></div>
+      </div>
+      <div class="row2" style="gap:8px"><div class="chip-m">Шагов: 2</div><div class="chip-m">Время: 12:45</div></div>
+      <div>
+        <div style="font-weight:600;font-size:13px">Цепочка</div>
+        <div style="display:flex;flex-direction:column;gap:4px;margin-top:5px">
+          <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Том Хэнкс</div><div style="font-size:11px;font-weight:600;color:var(--m3-primary);flex-shrink:0">Старт</div></div>
+          <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Форрест Гамп»</div></div>
+          <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px">Салли Филд</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 1</div></div>
+          <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Маленькие женщины»</div></div>
+        </div>
+      </div>
+      <div class="fade"></div>
+    </div>
+  </div><div class="phone-label">result_won/{sessionId} · победа (верх)</div></div>
+
+  <!-- ===== 24. Result · победа (низ: хвост цепочки + кнопки 52/48/48) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body" style="padding:10px 16px;gap:8px">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Маленькие женщины»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px;color:var(--m3-primary)">Хоакин Феникс</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0;text-align:right">Шаг 2<br><span style="font-weight:600;color:var(--m3-primary)">Цель</span></div></div>
+      </div>
+      <div style="height:2px"></div>
+      <button class="btn">Новая партия</button>
+      <button class="btn-out">Посмотреть цепочку</button>
+      <button class="btn-out">В меню</button>
+      <div class="fade-top"></div>
+    </div>
+  </div><div class="phone-label">result_won/{sessionId} · победа (низ: кнопки)</div></div>
+
+  <!-- ===== 25. Result · не-победа (сдача, цепочка пуста) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body" style="padding:10px 16px;gap:8px">
+      <div style="font-size:17px;font-weight:600;text-align:center">Партия завершена</div>
+      <div class="muted" style="font-size:13px;text-align:center">Вы сдались.</div>
+      <div class="row2">
+        <div class="card hdr-card" style="padding:8px 6px"><div class="lbl">Старт</div><div class="avatar l44">👤</div><div style="font-size:11px">Том Хэнкс</div></div>
+        <div class="card hdr-card" style="padding:8px 6px"><div class="lbl">Цель</div><div class="avatar l44">👤</div><div style="font-size:11px">Хоакин Феникс</div></div>
+      </div>
+      <div class="row2" style="gap:8px"><div class="chip-m">Шагов: 0</div><div class="chip-m">Время: 00:42</div></div>
+      <div class="muted" style="font-size:12px;text-align:center">Шаги не были сделаны.</div>
+      <div style="flex:1"></div>
+      <button class="btn">Новая партия</button>
+      <button class="btn-out">В меню</button>
+    </div>
+  </div><div class="phone-label">result_non_win/{sessionId} · сдача (пустая цепочка)</div></div>
+
+  <!-- ===== 26. Result · не-победа (сдача, частичная цепочка) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="body" style="padding:10px 16px;gap:6px">
+      <div style="font-size:17px;font-weight:600;text-align:center">Партия завершена</div>
+      <div class="muted" style="font-size:13px;text-align:center">Вы сдались.</div>
+      <div class="row2">
+        <div class="card hdr-card" style="padding:8px 6px"><div class="lbl">Старт</div><div class="avatar l44">👤</div><div style="font-size:11px">Том Хэнкс</div></div>
+        <div class="card hdr-card" style="padding:8px 6px"><div class="lbl">Цель</div><div class="avatar l44">👤</div><div style="font-size:11px">Хоакин Феникс</div></div>
+      </div>
+      <div class="row2" style="gap:8px"><div class="chip-m">Шагов: 1</div><div class="chip-m">Время: 01:24</div></div>
+      <div style="font-weight:600;font-size:13px">Ваша цепочка</div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Том Хэнкс</div><div style="font-size:11px;font-weight:600;color:var(--m3-primary);flex-shrink:0">Старт</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Форрест Гамп»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px">Салли Филд</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 1</div></div>
+      </div>
+      <div style="height:2px"></div>
+      <button class="btn">Новая партия</button>
+      <button class="btn-out">В меню</button>
+    </div>
+  </div><div class="phone-label">result_non_win/{sessionId} · сдача (частичная цепочка)</div></div>
+
+  <!-- ===== 27. Chain · полная цепочка (метрики + дубль «Время» — факт кода ChainScreen) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Цепочка</div></div>
+    <div class="body" style="padding:10px 16px;gap:8px">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="color:var(--m3-primary)">Том Хэнкс</div><div style="font-size:11px;font-weight:600;color:var(--m3-primary);flex-shrink:0">Старт</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Форрест Гамп»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px">Салли Филд</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 1</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Маленькие женщины»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px;color:var(--m3-primary)">Хоакин Феникс</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0;text-align:right">Шаг 2<br><span style="font-weight:600;color:var(--m3-primary)">Цель</span></div></div>
+      </div>
+      <div class="row2" style="gap:8px"><div class="chip-m">Шагов: 2</div><div class="chip-m">Время: 12:45</div></div>
+      <div class="muted" style="font-size:12px">Время: 12:45</div>
+    </div>
+  </div><div class="phone-label">chain/{sessionId} · полная цепочка</div></div>
+
+  <!-- ===== 28. Chain · свёрнутая (collapsedLimit=3: скрыто 3, видны последние 3 шага) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Цепочка</div></div>
+    <div class="body" style="padding:8px 16px;gap:3px">
+      <div class="muted" style="font-size:10px;padding-left:28px">Свёрнуто: показано 3 последних шагов</div>
+      <button class="btn" style="width:auto;margin-left:28px;padding:0 14px">Показать всё</button>
+      <div style="display:flex;flex-direction:column;gap:4px;margin-top:2px">
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Крик»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px">Кирстен Данст</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 4</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Маленькие женщины»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px">Винона Райдер</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0">Шаг 5</div></div>
+        <div style="display:flex;align-items:center;gap:8px;padding-left:28px"><span class="muted" style="font-size:12px">▸</span><div class="poster" style="width:32px;height:48px;font-size:13px">▦</div><div style="flex:1;font-size:11px;color:var(--m3-on-var)">«Гран-при»</div></div>
+        <div class="actor-row"><div class="avatar">👤</div><div class="nm" style="font-size:13px;color:var(--m3-primary)">Хоакин Феникс</div><div style="font-size:10px;color:var(--m3-on-var);flex-shrink:0;text-align:right">Шаг 6<br><span style="font-weight:600;color:var(--m3-primary)">Цель</span></div></div>
+      </div>
+      <div class="row2" style="gap:8px"><div class="chip-m">Шагов: 6</div><div class="chip-m">Время: 25:10</div></div>
+      <div class="muted" style="font-size:12px">Время: 25:10</div>
+      <div class="fade-top"></div>
+    </div>
+  </div><div class="phone-label">chain/{sessionId} · свёрнутая (последние 3 шага)</div></div>
+
+  <!-- ===== 29. Rules · верх (карточки, схема отдельной карточкой) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Как играть</div></div>
+    <div class="body" style="padding:10px 16px;gap:6px">
+      <div class="card" style="padding:8px 10px;font-size:11px;line-height:1.4">Цель — построить цепочку от стартового актёра до целевого: каждый следующий актёр должен сниматься в фильме с предыдущим.</div>
+      <div class="card" style="padding:8px 10px;text-align:center;font-size:13px;font-weight:500">Актёр → Фильм → Актёр</div>
+      <div class="card" style="padding:8px 10px;font-size:11px;line-height:1.4">Пример: Актёр 1 → «Оскар» → Актёр 2 → «Гран-при» → Актёр 3 (цель)</div>
+      <div class="card" style="padding:8px 10px;font-size:11px;line-height:1.4">Партия завершается, когда вы достигаете целевого актёра.</div>
+      <div class="card" style="padding:8px 10px;font-size:11px;line-height:1.4">Глубина пары — сколько фильмов нужно найти: 2, 3 или 4. Выбирать можно перед стартом; чем больше глубина, тем дольше подбирается пара.</div>
+      <div class="card" style="padding:8px 10px;font-size:11px;line-height:1.4">Нельзя выбрать фильм, в котором нет текущего актёра.</div>
+      <div class="fade"></div>
+    </div>
+  </div><div class="phone-label">rules · content (верх)</div></div>
+
+  <!-- ===== 30. Rules · низ (ограничения + кнопки 48/48) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">Как играть</div></div>
+    <div class="body" style="padding:10px 16px;gap:6px">
+      <div class="card" style="padding:8px 10px;font-size:11px;line-height:1.4">Нельзя выбрать актёра, которого нет в выбранном фильме.</div>
+      <div class="card" style="padding:8px 10px;font-size:11px;line-height:1.4">Нельзя перейти к актёру напрямую, минуя фильм.</div>
+      <div style="flex:1"></div>
+      <button class="btn">Начать игру</button>
+      <button class="btn-out" style="margin-top:6px">Назад</button>
+      <div class="fade-top"></div>
+    </div>
+  </div><div class="phone-label">rules · content (низ: кнопки)</div></div>
+
+  <!-- ===== 31. About · верх (подзаголовок + Идентичность + Устройство, InfoRow) ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">О пользователе</div></div>
+    <div class="body" style="padding:10px 16px;gap:7px">
+      <div class="muted" style="font-size:11px;line-height:1.35">Вся информация о «пользователе», доступная приложению. Разрешения не требуются и не запрашиваются.</div>
+      <div class="card" style="padding:8px 10px">
+        <div style="font-size:12px;font-weight:500">Идентичность</div>
+        <div style="margin-top:5px">
+          <div class="info-row"><span>ANDROID_ID</span><span class="v">3f2a9c1e4b7d8a6c</span></div>
+          <div class="info-note">Анонимный ID устройства; живёт через переустановку, сгорает при сбросе телефона</div>
+          <div class="info-row"><span>ID приложения (UUID)</span><span class="v">8c9d2e4f-1a3b-4c5d-9e7f-0a1b2c3d4e5f</span></div>
+          <div class="info-note">Свой UUID v4 приложения; сгорает при удалении приложения</div>
+          <div class="info-row"><span>Первый запуск</span><span class="v">07.12.2026</span></div>
+          <div class="info-row"><span>Аккаунт</span><span class="v">нет</span></div>
+        </div>
+      </div>
+      <div class="card" style="padding:8px 10px">
+        <div style="font-size:12px;font-weight:500">Устройство</div>
+        <div style="margin-top:5px">
+          <div class="info-row"><span>Производитель</span><span class="v">Samsung</span></div>
+          <div class="info-row"><span>Модель</span><span class="v">Galaxy S24</span></div>
+          <div class="info-row"><span>Версия Android</span><span class="v">15</span></div>
+          <div class="info-row"><span>Патч безопасности</span><span class="v">2026-11-05</span></div>
+          <div class="info-row"><span>Локаль</span><span class="v">ru-RU</span></div>
+          <div class="info-row"><span>Часовой пояс</span><span class="v">Europe/Moscow</span></div>
+          <div class="info-row"><span>Экран (px / dpi)</span><span class="v">1080×2340 px, 420 dpi</span></div>
+          <div class="info-row"><span>Сеть</span><span class="v">Wi-Fi</span></div>
+          <div class="info-row"><span>Батарея</span><span class="v">87 %</span></div>
+        </div>
+      </div>
+      <div class="fade"></div>
+    </div>
+  </div><div class="phone-label">about · content (верх)</div></div>
+
+  <!-- ===== 32. About · низ (Приложение + Разрешения + «Не собираем») ===== -->
+  <div class="phone-wrap"><div class="phone">
+    <div class="appbar"><span class="back">←</span><div class="title">О пользователе</div></div>
+    <div class="body" style="padding:10px 16px;gap:7px">
+      <div class="card" style="padding:8px 10px">
+        <div style="font-size:12px;font-weight:500">Приложение</div>
+        <div style="margin-top:5px">
+          <div class="info-row"><span>Версия</span><span class="v">0.1.0 (1)</span></div>
+          <div class="info-row"><span>pairSource</span><span class="v">auto</span></div>
+          <div class="info-row"><span>Банк пар</span><span class="v">v1</span></div>
+          <div class="info-row"><span>Сессий в БД</span><span class="v">12</span></div>
+        </div>
+      </div>
+      <div class="card" style="padding:8px 10px">
+        <div style="font-size:12px;font-weight:500">Разрешения</div>
+        <div style="margin-top:5px">
+          <div class="info-row"><span>Заявлены</span><span class="v">android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE</span></div>
+        </div>
+        <div class="muted" style="font-size:10px;margin-top:6px">Больше ничего не запрашиваем</div>
+      </div>
+      <div class="card" style="padding:8px 10px">
+        <div style="font-size:12px;font-weight:500">Не собираем</div>
+        <div class="muted" style="font-size:10px;line-height:1.35;margin-top:5px">Геолокацию, контакты, список установленных приложений, IMEI/MAC/серийный номер не собираем — ОС закрыла эти ID для обычных приложений, а остальное не нужно игре.</div>
+      </div>
+      <div style="flex:1"></div>
+      <div class="fade-top"></div>
+    </div>
+  </div><div class="phone-label">about · content (низ)</div></div>
+
+</div>
+</body>
+</html>
