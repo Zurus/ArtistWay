@@ -7,10 +7,11 @@
 
     python generate_start_pool.py
 
-Ключ TMDB — один из трёх способов:
-  1) вписать в константу TMDB_API_KEY ниже;
-  2) оставить пустым — скрипт запросит его при запуске (ввод скрытый);
-  3) передать аргументом: python generate_start_pool.py ВАШ_КЛЮЧ
+Ключ TMDB — один из четырёх способов:
+  1) env-переменная: set "TMDB_API_KEY=ВАШ_КЛЮЧ";
+  2) вписать в константу TMDB_API_KEY ниже;
+  3) оставить пустым — скрипт запросит его при запуске (ввод скрытый);
+  4) передать аргументом: python generate_start_pool.py ВАШ_КЛЮЧ
 
 Метод отбора:
   1. Берём N популярных фильмов TMDB (`/movie/popular`, страницы 1..PAGES).
@@ -28,6 +29,7 @@
 import csv
 import getpass
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -54,13 +56,16 @@ API = "https://api.themoviedb.org/3"
 def load_key() -> str:
     if TMDB_API_KEY:
         return TMDB_API_KEY.strip()
+    env = os.environ.get("TMDB_API_KEY", "").strip()
+    if env:
+        return env
     if len(sys.argv) > 1:
         arg = sys.argv[1]
         if arg in ("-h", "--help"):
             sys.exit(
                 "Использование: python generate_start_pool.py [КЛЮЧ]\n"
-                "Ключ: константа TMDB_API_KEY в начале скрипта, аргумент\n"
-                "или интерактивный запрос при запуске.\n"
+                "Ключ: env TMDB_API_KEY, константа в начале скрипта,\n"
+                "аргумент или интерактивный запрос при запуске.\n"
                 "Нужна сеть с доступом к api.themoviedb.org (VPN)."
             )
         return arg.strip()
