@@ -10,4 +10,6 @@ captures/
 .kotlin/
 __pycache__/
 tools/.pair_bank_cache/
+tools/.env
+data/
 debugging/

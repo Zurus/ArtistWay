@@ -61,6 +61,15 @@
   «О данных»), хранение в нашей БД, отдача
   `GET /api/v1/media/person/{id}`; фолбэк — аватар-инициалы. Наличие
   портрета — фича скоринга пары (B3).
+  **Постеры «у себя» — решено (2026-12-11, Q14).** Цель: скорость +
+  постеры на телефоне без VPN (для разработки). **Dev-этап —
+  self-hosted** (решение пользователя; осознанный ToS-риск, техдолг
+  **TD2, §11**): основной у клиента — `GET /media/title/{id}`,
+  фолбэк — прямой CDN по `poster`, затем сгенерированная карточка;
+  байты постеров скачивает точка с VPN (ПК) во время краула (сначала
+  dev-подмножество), файлы на диске (детерминированный путь,
+  w500). **Релизный этап — замена (фаза 6):** прямой CDN /
+  сгенерированные карточки / другое (решение в фазе 6).
 - **B5. Приложение (пересмотрено 2026-12-08, Q9 в discuss).** Подбор пар
   — **100% на бэке**: `remote` (стратегии D8) — единственный
   production-источник; деградация при лёгшем сервере = **сообщение +
@@ -90,8 +99,12 @@
   `/movie/{id}` + keywords) удваивает число запросов — опциональная
   фаза 2.5 (для пресетов Q10 не обязателен). ≈700–750 тыс. запросов
   (с сериалами, §7) — разово, на внешней точке (ПК, B1). База — наш
-  скрипт (кэш/ретраи/429/ошибки D10 уже есть), sink меняется:
-  файл → Postgres.
+  скрипт (кэш/ретраи/429/ошибки D10 уже есть).
+  **Sink — двухэтапный (Q14 в discuss, 2026-12-11):** краулер →
+  промежуточный JSONL-файл на ПК (чекпоинты, resume) → проверка файла
+  → лоадер в Postgres (батчи, идемпотентные upserts); файл грузится в
+  любую БД (локальный dev, VPS) и служит переносным архивом краула
+  (перегрузка без ре-краула).
 
 ## 3. Архитектура (роли)
 
@@ -107,8 +120,10 @@ TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgre
 ```
 
 1. **ETL-краулер** — эволюция `tools/generate_pair_bank.py`: чекпоинты,
-   идемпотентные upsert, resume, стоп на массовом сбое (D10). Крутится
-   на внешней точке (ПК пользователя, B1), пушит в Postgres по SSL.
+   resume, стоп на массовом сбое (D10). Крутится на внешней точке
+   (ПК пользователя, B1). **Двухэтапный (Q14):** краулер →
+   промежуточный JSONL-файл (проверка) → лоадер в Postgres
+   (идемпотентные upserts; в VPS — по SSH-туннелю).
 2. **Движок пар** — SQL-запросы над графом (§5.2) + опциональный batch
    предвычисления популярного пула в `pairs_cache`.
 3. **API** — FastAPI, Docker, OpenAPI-доки, rate-limit per device/IP.
@@ -116,50 +131,104 @@ TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgre
 5. **Приложение** — домен + UI; PairSource: `remote` (default) / `bank`
    (fallback) / `online` (удалить после стабилизации — решает фаза 6).
 
-## 4. Схема данных (v1)
+## 4. Схема данных (v1.2 — нормализованная, 2026-12-08, Q12)
 
-- `persons(person_id PK, name, gender, profile_path, popularity?)`
-- `titles(id, media_type 'movie'|'tv', title, release_date?,
-  poster_path, runtime?, genres int[], production_countries text[],
-  original_language?, vote_average?, vote_count?, popularity?,
-  overview?, PK(id, media_type))` — фильмы и сериалы (ID-пространства
-  TMDB movie/tv пересекаются — PK включает media_type); метаданные —
-  «выгрузка по максимуму» (B8), основа критериев пресетов (Q10).
-- `tmdb_raw(endpoint, tmdb_id, media_type, payload jsonb, fetched_at)`
-  — сырой JSON ответов TMDB (B8): любой будущий критерий выводится
-  без ре-краула.
-- `cast(person_id, movie_id, media_type, character,
-  PK(person_id, movie_id, media_type))` — рёбра графа; индексы по
-  обоим ключам.
+```
+persons ──< cast >──1 titles >──< title_genres >──1 genres
+   │             (character,        │
+   │              credit_id)        >──< title_countries >── (iso_code)
+   └──< crew >── (job, credit_id)
+```
+
+- `persons(person_id PK, name, original_name, also_known_as text[],
+  gender, birthday?, deathday?, place_of_birth?, imdb_id?,
+  known_for_department?, popularity, profile_path,
+  wikidata_id?, commons_url?, local_path?, portrait_license?,
+  portrait_attribution?)`
+- `titles(id, media_type 'movie'|'tv', title, original_title,
+  original_language, release_date?, first_air_date?, status?,
+  runtime?, poster_path, backdrop_path, vote_average?, vote_count?,
+  popularity?, overview?, number_of_seasons?, PK(id, media_type))`
+  — ID-пространства TMDB movie/tv пересекаются — PK включает
+  media_type; метаданные — «выгрузка по максимуму» (B8), основа
+  критериев пресетов (Q10).
+- `cast(credit_id PK, person_id, title_id, media_type, character,
+  "order")` — **связь актёр—фильм** (рёбра графа); индексы: person_id;
+  (title_id, media_type).
+- `crew(credit_id PK, person_id, title_id, media_type, job,
+  department)` — «по максимуму», в граф не входит.
+- `genres(id, media_type, name, PK(id, media_type))` — словарь; movie/tv
+  жанры — разные ID-пространства TMDB.
+- `title_genres(title_id, media_type, genre_id,
+  PK(title_id, media_type, genre_id))` — **связь фильм—жанр** (до 3
+  жанров у фильма — по строке).
+- `title_countries(title_id, media_type, iso_code, country_name,
+  PK(title_id, media_type, iso_code))` — связь фильм—страна
+  (production_countries; сериалы — origin_country).
+- `tmdb_raw(endpoint, tmdb_id, media_type, payload jsonb, fetched_at,
+  PK(endpoint, tmdb_id, media_type))` — сырой JSON каждого ответа
+  TMDB (B8): любой будущий критерий выводится без ре-краула.
+- `sync_meta(key PK, value, updated_at)` — контрольные точки инкремента
+  (страница / max id / change keys).
 - `pairs_cache(a, b, d, path jsonb, quality, UNIQUE(a,b,d))` —
   материализованные пары популярного пула (фаза 3b, опционально).
-- `sync_meta(key PK, change_key, updated_at)` — контрольные точки инкремента.
 - Правило D20: фильмы с `release_date > today` в пути не участвуют
   (фильтр в движке пар). Для сериалов — деталь фазы 3
   (first_air_date / статус «в производстве»).
+- Размеры (полный каст, B2): рёбра ~30–50 млн; граф+метаданные ~8–15 ГБ;
+  tmdb_raw +15–30 ГБ; итого ~30–45 ГБ (NVMe 100 GB — впритык, следить).
 
 ## 5. Контракт API (v1)
 
-- `GET /api/v1/pair?d=2|3&preset=|countries=&genres=&years=&path=soft|strict&gender=&device_id=&exclude=a,b,c`
-  → новая пара: `(s, t, d, path)` + данные концов (имя, фото).
-  **Пресеты (Q10):** именованные наборы критериев (конфиг, не код):
-  «Классика» (знаменитый пул), «Советское», «Азия», «Боевики»…;
-  `path`: **soft** — критерий выбирает концы, путь любой;
-  **strict** — путь только внутри подграфа (критерия). Какой пресет
-  в каком режиме — кураторство, решается в фазах 3/5. Пусто на
-  запрошенной глубине → 404 + подсказка (d+1 / расширить фильтр).
-- `GET /api/v1/person/{id}/next?exclude=...` → кандидаты следующего хода
-  (свободный режим): актёры + фильмы-мосты.
-- `GET /api/v1/movie/{id}` → детали + путь к постеру (постер клиент
-  грузит с CDN TMDB напрямую; путь храним в нашей БД). Сериалы —
-  аналогичный эндпоинт с `media_type` (детали — фаза 4).
-- `GET /api/v1/person/{id}` → имя + ссылка на портрет.
-- `GET /api/v1/media/person/{id}` → портрет (self-hosted, Commons, B4);
-  404 — клиент рисует аватар-инициалы.
-- Позже: `POST /api/v1/verify` — проверка цепочки (для шеринга).
-- Ошибки: 400 / 404 / 429 (rate-limit) / 503 (источник недоступен).
-- Атрибуция TMDB обязана присутствовать в приложении (ToS):
-  «Using the TMDB API. This product is not endorsed or certified by TMDB».
+**Единый источник правды: `api/openapi/v1.yaml`** (OpenAPI 3.0.3;
+2026-12-08, Q12). MD-дубля спецификаций нет.
+
+- Эндпоинты: `GET /pair` (основной режим: d, preset | countries/
+  genres/years, path=soft|strict, gender, device_id, exclude),
+  `GET /person/{id}/next` (свободный режим), `GET /person/{id}`,
+  `GET /title/{id}?media_type=`, `GET /media/person/{id}` (портрет,
+  B4), `GET /media/title/{id}?media_type=` (постер, self-hosted на
+  dev-этапе — TD2), `GET /presets` (экран «Подборки», Q10),
+  `GET /health`.
+- Медиа: портреты — наш `/media` (Commons); постеры — клиент грузит
+  напрямую с CDN TMDB по возвращённому пути (B4). Атрибуция TMDB
+  обязана присутствовать в приложении (ToS).
+- Ошибки: 400 (параметры/пресет), 404 (`no_pair` + hint: d+1 /
+  расширить фильтры; not_found), 429 (retry_after), 503.
+- Верификация: `openapi-spec-validator` (CI); паритет-тест FastAPI
+  `app.openapi() == api/openapi/v1.yaml` (фаза 4); Schemathesis
+  на живой сервер (фаза 4). Android-клиент — openapi-generator
+  (kotlin/retrofit) либо рукописные DTO + фикстуры (сессия А).
+- Изменения контракта — только в YAML: небьющие — та же версия,
+  бьющие — `v2` в пути.
+
+### 5.1 Формы ответов TMDB (сверено с реальным кэшем, 2026-12-08)
+
+Реальные фикстуры: `tools/tools/.pair_bank_cache/` (movie/{id}/credits,
+person/{id}) — использовать в selftest'ах ETL/API.
+
+- `movie/{id}/credits`: `{id, cast[], crew[]}`. Элемент cast[]:
+  `{id, name, original_name, character, profile_path, gender, order,
+  popularity, credit_id, known_for_department, adult, cast_id}` —
+  **персона приходит целиком в каждом кредите** (persons заполняется
+  из credits; bulk-запросы person/{id} не нужны). Элемент crew[] — то
+  же + `{job, department}`.
+- `person/{id}`: `{id, name, original_name, also_known_as[], biography,
+  birthday, deathday, gender, place_of_birth, imdb_id, homepage,
+  known_for_department, popularity, profile_path, adult}`.
+- `discover/movie` (по 50 на страницу): `results[]`: `{id, title,
+  original_title, original_language, release_date, genre_ids[],
+  production_countries[] {iso_code, name}, production_companies[],
+  poster_path, backdrop_path, vote_average, vote_count, popularity,
+  overview (≤200 зн.), video, adult}` + `page, total_pages,
+  total_results`.
+- `discover/tv`: аналогично + `{first_air_date, name, origin_country[]
+  (одна страна), number_of_seasons, number_of_episodes}`.
+- `movie/{id}` / `tv/{id}` (глубокий проход, фаза 2.5): полные
+  `genres[] (с названиями)`, `runtime`, `status`, `tagline`,
+  `budget/revenue`, полный `overview`, `spoken_languages[]`.
+- `change/movie|tv|person/list?from&to` — изменённые ID (инкремент,
+  B7).
 
 ## 6. Фазы и критерии приёмки
 
@@ -167,12 +236,15 @@ TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgre
 1. **Инфраструктура**: VPS (РФ), Postgres + схема §4, Docker compose,
    TLS (self-signed на этапе разработки), локальное dev-подмножество.
    Домен — последняя фаза (B1).
-   *Приёмка: healthcheck (HTTP/self-signed TLS), пустая схема на VPS,
-   dev-подмножество локально (замыкание пула 117).*
-2. **ETL: bulk весь TMDB (фильмы + сериалы) + инкрементальный синк**.
+   *Приёмка: healthcheck (HTTP/self-signed TLS), схема v1.2 применена
+   на VPS, dev-подмножество локально (замыкание пула 117).*
+2. **ETL: bulk весь TMDB (фильмы + сериалы) + инкрементальный синк** —
+   через промежуточный JSONL-файл: краулер (ПК) → проверка → лоадер в
+   Postgres (Q14, 2026-12-11); сначала dev-подмножество (генеральная
+   репетиция).
    *Приёмка: фильмы ≥ 500 тыс., сериалы ≥ 130 тыс., рёбра ≥ 20 млн;
-   идемпотентность перезапуска; resume после убийства краула;
-   синк-джоб отработал.*
+   проверка файла — без нарушений; идемпотентность перезапуска;
+   resume после убийства краула; синк-джоб отработал.*
 3. **Движок пар**: (a) он-деманд запросы (глубина, фильтры, скоринг);
    (b) *опционально* кэш популярного пула; (c) parity против текущего
    банка на пересечении; (d) *опционально* скрипт экспорта локального
@@ -184,13 +256,18 @@ TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgre
    years работают; soft/strict — поведение на образце подграфа
    (напр. «советский»); parity: совпадение путей с банком на общих
    парах ≥ 95%; экспорт (d) проходит selftest формата банка.*
-4. **API-сервис** по контракту §5 + media-эндпоинт портретов + rate-limit.
-   *Приёмка: тесты эндпоинтов (mock-БД), OpenAPI, docker-сборка,
-   429 при перегоне; портрет отдаётся из хранилища без внешних запросов;
-   404 для персоны без портрета.*
-5. **Фронт**: `remote` по умолчанию, graceful degradation (сервер
-   недоступен → понятное сообщение + retry, без банка), **экран
-   «Подборки» (пресеты, Q10)**, тесты + гейт.
+4. **API-сервис** по контракту `api/openapi/v1.yaml` + media-эндпоинт
+   портретов + rate-limit.
+   *Приёмка: тесты эндпоинтов (mock-БД), паритет-тест
+   `app.openapi() == api/openapi/v1.yaml`, openapi-spec-validator,
+   Schemathesis (зелёно на dev-подмножестве), docker-сборка, 429 при
+   перегоне; портрет отдаётся из хранилища без внешних запросов; 404
+   для персоны без портрета.*
+5. **Фронт**: `remote` по умолчанию (Kotlin-клиент — openapi-generator
+   из `api/openapi/v1.yaml`, либо рукописные DTO + фикстуры),
+   graceful degradation (сервер недоступен → понятное сообщение + retry,
+   без банка), **экран «Подборки» (пресеты из GET /presets, Q10)**, тесты
+   + гейт.
    (`online` и ключ в APK — сохраняются до TD1, §11.)
    *Приёмка: все юнит-тесты зелёные, `tools/gate.cmd` PASS, auto-режим
    работает через сервер, «сервер лёг» → понятное сообщение, смена
@@ -219,8 +296,12 @@ TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgre
   формально сверить дословный текст ToS (влияния на архитектуру не
   ожидается). Commons-портреты — свои лицензии (CC), атрибуция.
 - **Вопросы к пользователю** (закрыты: VPS — Q4, домен — Q5,
-  сериалы/каст — Q6, «хорошая пара» — Q10): осталось — покупка VPS
-  перед фазой 1.
+  сериалы/каст — Q6, «хорошая пара» — Q10): осталось — (а) покупка VPS
+  **к моменту bulk (B6)** (решение пользователя 2026-12-11);
+  (б) язык bulk-краула — **подтверждён 2026-12-11**: `language=ru` +
+  `include_image_language=ru,en`;
+  (в) **постеры** — **решено (2026-12-11)**: dev-этап — self-hosted
+  (осознанный ToS-риск, TD2), релиз — замена в фазе 6 (Q14 в discuss).
 - **Смерть VPS**: pg_dump (включая Commons-портреты — пересобираются
   краулом, но бэкап дёшев), план восстановления в runbook (фаза 1).
 - **Скорость он-деманд d=3 с фильтрами**: если p95 упрётся в критерий —
@@ -278,10 +359,46 @@ TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgre
   поддерживается (не восстанавливается, не перегенерируется); план
   без него: bulk TMDB (ПК, B1) → Postgres → пары SQL-запросом (фазы
   2–3) → API → фронт; smoke-банк в assets остаётся до выреза TD1.
+- 2026-12-08: **Q12 в discuss: контракт App↔сервис =
+  `api/openapi/v1.yaml`** (OpenAPI 3.0.3, единый источник, без
+  md-дубля). Верификация: openapi-spec-validator, FastAPI-паритет,
+  Schemathesis; Android-клиент — openapi-generator (kotlin). **Схема
+  v1.2** — нормализованная (cast/crew/genres/title_genres/
+  title_countries, credit_id PK, индексы); раздел «Формы ответов
+  TMDB» (§5.1, сверено с реальным кэшем). Задачи сессии Б —
+  `docs/backend_debugging.md` (B0–B6).
+- 2026-12-11: вопросы к пользователю закрыты: язык bulk-краула —
+  `language=ru` + `include_image_language=ru,en`; VPS — покупается к
+  моменту bulk (B6); локальный Postgres создаёт пользователь
+  (подключение/ключ — `tools/.env`, шаблон `tools/.env.example`).
+- 2026-12-11: **bulk — файловый промежуточный этап** (Q14 в discuss):
+  краулер → JSONL-файл (ПК) → проверка → лоадер → Postgres; dev-
+  подмножество — генеральная репетиция полного краула; файл =
+  переносный архив (перегрузка без ре-краула; смерть VPS →
+  восстановление из файла). Атрибуция TMDB — подтверждена
+  пользователем. **Постеры: dev-этап — self-hosted (осознанный
+  ToS-риск, TD2), релиз — замена в фазе 6** (Q14). **Порядок (Q15):**
+  локальный Postgres (пустой) остаётся; первый длинный этап — полный
+  bulk (файл), параллельно — развитие сервиса (B3/B4 на dev-
+  подмножестве).
 - Связанные документы: `docs/bank_spec.md`, `docs/pair_sources.md`,
   `docs/debugging.md` (D8, D10, D17, D18, D19, D20).
 
 ## 11. Техдолг
+
+- **TD2. Re-hosting постеров TMDB на dev-этапе (решение 2026-12-11,
+  Q14 в `backend_spec_discuss.md`).** На этапе разработки байты
+  постеров TMDB хранятся на нашем сервере (решение пользователя;
+  цель: скорость + постеры на телефоне без VPN). Осознанный ToS-
+  риск, принят сознательно (последовательно с Q7/Q8). Механика:
+  клиент — основной `GET /media/title/{id}` (контракт v1), фолбэк —
+  прямой CDN по `poster`, затем сгенерированная карточка; файлы на
+  диске (детерминированный путь `posters/{media_type}/{id}.jpg`,
+  w500), в Postgres — только путь; байты скачивает точка с VPN (ПК)
+  во время краула (сначала dev-подмножество). **Перед релизом
+  (фаза 6) — обязательная замена**: решение в фазе 6 (прямой CDN /
+  сгенерированные карточки / другое); сервер перестаёт раздавать
+  байты TMDB.
 
 - **TD1. `online` + ключ в APK (решение 2026-12-08, Q8 в
   `backend_spec_discuss.md`).** `online`-режим и ключ TMDB в APK
