@@ -1,5 +1,8 @@
 # Спека бэкенда («КиноНить»): TMDB → Postgres → API
 
+> **Владелец (с 2026-12-11) — сервисный репо `D:/study/ArtistWayService`;**
+> копия в репо приложения — зеркало для сессии А.
+
 > Перенос алгоритмической части (граф актёр–фильм, подбор пар) из приложения
 > и скрипта на сервер: полная база TMDB (фильмы) в Postgres, паре и «свободный
 > ход» — он-деманд SQL-запросами, приложение — тонкий клиент по `remote`-источнику
@@ -88,18 +91,32 @@
   запросе.
 - **B7. Свежесть.** Инкрементальный синк по TMDB change keys (периодический
   джоб на сервере), не только разовый bulk.
-- **B8. Краул (пересмотрен 2026-12-08, Q10 в discuss).** Маршрут:
+- **B8. Краул (пересмотрен 2026-12-08, Q10 в discuss; расширен
+  2026-12-11, Q17).** Маршрут:
   список фильмов (`discover`, пагинация) + `movie/{id}/credits` на
-  каждый фильм (+ сериалы: `discover/tv` + `tv/{id}/credits`, B2).
+  каждый фильм (+ сериалы: `discover/tv` + `tv/{id}/credits`, B2)
+  + **глубокий проход (B2d, обязателен)** — `movie/{id}` на каждый
+  фильм.
   **Данные — «выгрузка по максимуму»:** на каждый тайтл — все поля
-  ответа (жанры, production_countries, год релиза, язык, рейтинг,
-  популярность, overview) + **сырой JSON каждого ответа TMDB**
-  (таблица `tmdb_raw`) — ничего не теряется, любой будущий критерий
-  выводится без ре-краула. *Глубокий* проход (детали на тайтл
-  `/movie/{id}` + keywords) удваивает число запросов — опциональная
-  фаза 2.5 (для пресетов Q10 не обязателен). ≈700–750 тыс. запросов
-  (с сериалами, §7) — разово, на внешней точке (ПК, B1). База — наш
-  скрипт (кэш/ретраи/429/ошибки D10 уже есть).
+  ответа (жанры, год релиза, язык, рейтинг,
+  популярность, overview; сериалы — origin_country) + **сырой JSON
+  каждого ответа TMDB** (таблица `tmdb_raw`) — ничего не теряется,
+  любой будущий критерий выводится без ре-краула.
+  **Глубокий проход (B2d) обязателен (Q17):** `discover/movie`
+  не несёт `production_countries` и `collections` (сверка с реальным
+  запросом — B2) — страны фильмов (страновые пресеты) и коллекции
+  берутся только из `movie/{id}` (+ keywords, budget/revenue, полные
+  жанры). B2d — последовательный джоб после базового bulk
+  (≈550–600k запросов, 20–25 ч), дописывает тот же JSONL.
+  **Курируемые подборки (Q17):** коллекции — все (B4c, ID
+  собираются в B2d); списки — шорт-лист `tools/curated_lists.txt`
+  (в API TMDB нет endpoint «все списки»).
+  ≈700–750 тыс. запросов (с сериалами, §7) — разово, на внешней
+  точке (ПК, B1); +B2d ≈550–600k; +B4c ≈200–500k (коллекции) +
+  тысячи (списки). База —
+  новый скрипт (поведение TMDB-клиента: кэш/ретраи/429/стоп на
+  массовом сбое — §3; старый `generate_pair_bank.py` — удалён из app-репо 2026-12-11 (git-история) —
+  не основа, Q16; новый код — Java 21, модуль `etl/` (Q19).
   **Sink — двухэтапный (Q14 в discuss, 2026-12-11):** краулер →
   промежуточный JSONL-файл на ПК (чекпоинты, resume) → проверка файла
   → лоадер в Postgres (батчи, идемпотентные upserts); файл грузится в
@@ -111,7 +128,7 @@
 ```
 TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgres
                                               │
-приложение <──HTTPS──> API (FastAPI) <────────┤
+приложение <──HTTPS──> API (Java 21 + Spring Boot) <────────┤
  (remote PairSource,      (stateless,         │
   банк = офлайн-fallback)  rate-limit,         │
                            /media: портреты)   │
@@ -119,19 +136,23 @@ TMDB ──(bulk + инкремент)──> ETL-краулер ──> Postgre
                           + кэш популярного пула)
 ```
 
-1. **ETL-краулер** — эволюция `tools/generate_pair_bank.py`: чекпоинты,
-   resume, стоп на массовом сбое (D10). Крутится на внешней точке
+1. **ETL-краулер** — новый код (`etl/`, Java 21 — Q19; с нуля; Q16):
+   чекпоинты, resume,
+   стоп на массовом сбое, 429-бэкофф, кэш. Крутится на внешней точке
    (ПК пользователя, B1). **Двухэтапный (Q14):** краулер →
    промежуточный JSONL-файл (проверка) → лоадер в Postgres
    (идемпотентные upserts; в VPS — по SSH-туннелю).
 2. **Движок пар** — SQL-запросы над графом (§5.2) + опциональный batch
    предвычисления популярного пула в `pairs_cache`.
-3. **API** — FastAPI, Docker, OpenAPI-доки, rate-limit per device/IP.
+3. **API** — Java 21 + Spring Boot 3, Docker, OpenAPI-доки
+   (SpringDoc), rate-limit per device/IP. (Q19, 2026-12-11: ранее
+   FastAPI/Python — язык изменён решением пользователя; контракт и
+   схема без изменений.)
 4. **Postgres** — единая БД (схема §4); к приложению не имеет доступа.
 5. **Приложение** — домен + UI; PairSource: `remote` (default) / `bank`
    (fallback) / `online` (удалить после стабилизации — решает фаза 6).
 
-## 4. Схема данных (v1.2 — нормализованная, 2026-12-08, Q12)
+## 4. Схема данных (v1.3 — нормализованная + курируемые подборки, 2026-12-11, Q17)
 
 ```
 persons ──< cast >──1 titles >──< title_genres >──1 genres
@@ -172,6 +193,19 @@ persons ──< cast >──1 titles >──< title_genres >──1 genres
   (страница / max id / change keys).
 - `pairs_cache(a, b, d, path jsonb, quality, UNIQUE(a,b,d))` —
   материализованные пары популярного пула (фаза 3b, опционально).
+- `collections(tmdb_id PK, name, description?, poster_path?,
+  media_type 'movie'|'tv', part_count)` — коллекции TMDB
+  (франшизы) — **все** (B4c, Q17); тривиальные отфильтровываются
+  на запросе («ч. фильмов ≥ 3»), не в крауле.
+- `collection_titles(tmdb_collection_id, title_id, media_type,
+  position, PK(tmdb_collection_id, title_id, media_type))` —
+  членство в коллекции (ребро к `titles`).
+- `curated_lists(tmdb_id PK, name, description?, list_type
+  'list'|'official', created_by?)` — курируемые списки TMDB —
+  шорт-лист `tools/curated_lists.txt` (B4c, Q17; в API нет
+  «все списки»).
+- `list_titles(tmdb_list_id, title_id, media_type, position,
+  PK(tmdb_list_id, title_id, media_type))` — членство в списке.
 - Правило D20: фильмы с `release_date > today` в пути не участвуют
   (фильтр в движке пар). Для сериалов — деталь фазы 3
   (first_air_date / статус «в производстве»).
@@ -190,21 +224,30 @@ persons ──< cast >──1 titles >──< title_genres >──1 genres
   B4), `GET /media/title/{id}?media_type=` (постер, self-hosted на
   dev-этапе — TD2), `GET /presets` (экран «Подборки», Q10),
   `GET /health`.
+- **v1.1 (2026-12-11, Q17) — курируемые подборки:**
+  `GET /collections?kind=collection|list&search=&page=` (каталог:
+  название, тип, число фильмов, постер), `GET /collections/{id}`
+  (работы в подборке: пагинация, постеры, год, рейтинг),
+  `GET /pair` + `collection_id` — пара и путь **только внутри
+  подборки** (тот же механизм подграфа, что countries/genres/years;
+  маленькая подборка — `404 no_pair` валидно). «Играть в подборке»
+  — фаза 5 (кнопка «Играть» на экране «Подборки»).
 - Медиа: портреты — наш `/media` (Commons); постеры — клиент грузит
   напрямую с CDN TMDB по возвращённому пути (B4). Атрибуция TMDB
   обязана присутствовать в приложении (ToS).
 - Ошибки: 400 (параметры/пресет), 404 (`no_pair` + hint: d+1 /
   расширить фильтры; not_found), 429 (retry_after), 503.
-- Верификация: `openapi-spec-validator` (CI); паритет-тест FastAPI
-  `app.openapi() == api/openapi/v1.yaml` (фаза 4); Schemathesis
-  на живой сервер (фаза 4). Android-клиент — openapi-generator
+- Верификация: `openapi-spec-validator` (CI); паритет-тест
+  SpringDoc `GET /v3/api-docs == api/openapi/v1.yaml` (нормализованное
+  сравнение; Q19 — ранее `app.openapi()` у FastAPI); Schemathesis
+  на живой сервер (без изменений, черный ящик; фаза 4). Android-клиент — openapi-generator
   (kotlin/retrofit) либо рукописные DTO + фикстуры (сессия А).
 - Изменения контракта — только в YAML: небьющие — та же версия,
   бьющие — `v2` в пути.
 
 ### 5.1 Формы ответов TMDB (сверено с реальным кэшем, 2026-12-08)
 
-Реальные фикстуры: `tools/tools/.pair_bank_cache/` (movie/{id}/credits,
+Реальные фикстуры: `tools/.pair_bank_cache/` (movie/{id}/credits,
 person/{id}) — использовать в selftest'ах ETL/API.
 
 - `movie/{id}/credits`: `{id, cast[], crew[]}`. Элемент cast[]:
@@ -218,15 +261,20 @@ person/{id}) — использовать в selftest'ах ETL/API.
   known_for_department, popularity, profile_path, adult}`.
 - `discover/movie` (по 50 на страницу): `results[]`: `{id, title,
   original_title, original_language, release_date, genre_ids[],
-  production_countries[] {iso_code, name}, production_companies[],
   poster_path, backdrop_path, vote_average, vote_count, popularity,
   overview (≤200 зн.), video, adult}` + `page, total_pages,
-  total_results`.
+  total_results`. **`production_countries`/`collections` — НЕ
+  возвращаются** (Q17, 2026-12-11: список полей ранее был завышен;
+  сверка с реальным запросом — B2) — страны фильмов и коллекции
+  берутся в глубоком проходе B2d (`movie/{id}`).
 - `discover/tv`: аналогично + `{first_air_date, name, origin_country[]
   (одна страна), number_of_seasons, number_of_episodes}`.
-- `movie/{id}` / `tv/{id}` (глубокий проход, фаза 2.5): полные
-  `genres[] (с названиями)`, `runtime`, `status`, `tagline`,
-  `budget/revenue`, полный `overview`, `spoken_languages[]`.
+- `movie/{id}` / `tv/{id}` (глубокий проход **B2d**, обязателен с
+  2026-12-11, Q17): полные `genres[] (с названиями)`, `runtime`,
+  `status`, `tagline`, `budget/revenue`, полный `overview`,
+  `spoken_languages[]`, **`production_countries[]`** (фильмы),
+  **`collections[]`** (ID коллекций, фильм в которых, фильмы),
+  **`keywords[]`**.
 - `change/movie|tv|person/list?from&to` — изменённые ID (инкремент,
   B7).
 
@@ -236,7 +284,7 @@ person/{id}) — использовать в selftest'ах ETL/API.
 1. **Инфраструктура**: VPS (РФ), Postgres + схема §4, Docker compose,
    TLS (self-signed на этапе разработки), локальное dev-подмножество.
    Домен — последняя фаза (B1).
-   *Приёмка: healthcheck (HTTP/self-signed TLS), схема v1.2 применена
+   *Приёмка: healthcheck (HTTP/self-signed TLS), схема v1.3 применена
    на VPS, dev-подмножество локально (замыкание пула 117).*
 2. **ETL: bulk весь TMDB (фильмы + сериалы) + инкрементальный синк** —
    через промежуточный JSONL-файл: краулер (ПК) → проверка → лоадер в
@@ -258,8 +306,8 @@ person/{id}) — использовать в selftest'ах ETL/API.
    парах ≥ 95%; экспорт (d) проходит selftest формата банка.*
 4. **API-сервис** по контракту `api/openapi/v1.yaml` + media-эндпоинт
    портретов + rate-limit.
-   *Приёмка: тесты эндпоинтов (mock-БД), паритет-тест
-   `app.openapi() == api/openapi/v1.yaml`, openapi-spec-validator,
+   *Приёмка: тесты эндпоинтов (mock-БД), паритет-тест SpringDoc
+   `GET /v3/api-docs == api/openapi/v1.yaml` (Q19), openapi-spec-validator,
    Schemathesis (зелёно на dev-подмножестве), docker-сборка, 429 при
    перегоне; портрет отдаётся из хранилища без внешних запросов; 404
    для персоны без портрета.*
@@ -282,8 +330,12 @@ person/{id}) — использовать в selftest'ах ETL/API.
 ## 7. Масштаб и ресурсы
 
 - Bulk-краул: ≈700–750 тыс. запросов ≈ 20–25 часов (разово, внешняя
-  точка — ПК, B1).
-- БД: ~4–8 ГБ с индексами (25–35 млн рёбер).
+  точка — ПК, B1). Глубокий проход B2d: ≈550–600 тыс. (20–25 ч);
+  B4c: ≈200–500 тыс. по коллекциям (10–20 ч) + тысячи по спискам
+  (Q17) — последовательные фоновые джобы после базового bulk.
+- БД: ~4–8 ГБ с индексами (25–35 млн рёбер); подборки (Q17):
+  +~2–5 ГБ (membership-рёбра) + рост `tmdb_raw` (B2d) —
+  NVMe 100 GB: следить.
 - VPS: 4 vCPU / 16 GB RAM (Postgres живёт от RAM) / NVMe 100 GB /
   публичный IPv4 / Debian 12 + Docker; российский хостинг
   ~800–1500 ₽/мес (B1).
@@ -355,6 +407,29 @@ person/{id}) — использовать в selftest'ах ETL/API.
   язык, рейтинг, overview) + сырой JSON всех ответов TMDB (таблица
   `tmdb_raw`); глубокий проход (детали на тайтл) — опциональная фаза
   2.5. API `/pair` — параметры пресетов; фаза 5 — экран «Подборки».
+- 2026-12-11: **Q17 в discuss: курируемые подборки — «перетащить
+  всё».** Глубокий проход (`movie/{id}`) — **обязательный (B2d)**:
+  `discover/movie` не несёт `production_countries`/`collections`
+  (поправка §5.1 — список полей был завышен); страны фильмов и
+  коллекции — только из деталей. Коллекции — все (B4c); списки —
+  шорт-лист `tools/curated_lists.txt` (в API TMDB нет «все списки»).
+  Схема **v1.3** (collections/curated_lists + membership-рёбра);
+  контракт **v1.1** (`GET /collections`, `GET /collections/{id}`,
+  `GET /pair + collection_id`); «играть в подборке» — фаза 5.
+  Базовый bulk без изменений; B2d/B4c — фоновые джобы (Q15 не
+  ломается).
+- 2026-12-11: **Q19 в discuss: язык сервиса — Java 21 + Spring
+  Boot** (решение пользователя; ранее FastAPI/Python). Контракт
+  `v1.yaml`, схема v1.3, план B0–B6 — без изменений; ETL — модуль
+  `etl/` (CrawlTmdb/ValidateCrawl/LoadCrawl, `gradle :etl:run`),
+  API — `server/` (Spring Boot 3); паритет-тест — SpringDoc
+  (`/v3/api-docs` vs YAML), Schemathesis без изменений; Docker —
+  image только для `server/`.
+- 2026-12-11: **Q20 в discuss: сборщик — Maven** (вместо Gradle, по
+  решению пользователя). Multi-module: `pom.xml` + `etl/` + `server/`;
+  Maven wrapper `mvnw` в репо (пользователю — только JDK 21); запуск
+  ETL: `java -jar etl\target\etl.jar <аргументы>`; Docker —
+  multi-stage maven:3.9-eclipse-temurin-21.
 - 2026-12-08: **Q11 в discuss: переходный банк не нужен.** Банк не
   поддерживается (не восстанавливается, не перегенерируется); план
   без него: bulk TMDB (ПК, B1) → Postgres → пары SQL-запросом (фазы

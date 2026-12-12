@@ -646,7 +646,9 @@ function fetchWithBudget(request: () -> Response, budget: Budget): Response
   D4/D7), `RemotePairSource` (заглушка P3), `AutoPairSource` (банк →
   онлайн). Выбор — `local.properties: pairSource` → `BuildConfig.PAIR_SOURCE`
   (default `auto`); неизвестное значение → `auto` + `Log.w`.
-- **Банк** (`assets/pairs_bank_v1.json`, скрипт `tools/generate_pair_bank.py`):
+- **Банк** (`assets/pairs_bank_v1.json`; генератор D4
+  `tools/generate_pair_bank.py` удалён из репо 2026-12-11 —
+  git-история `08ff9ac`, ассет живёт до TD1/фаза 6):
   0 сетевых запросов; актёры-концы — из `names` банка, цепочка — из `p`
   (контракт `docs/pair_sources.md` §2). Цепочка выбора в режиме `auto`:
   глубина покрыта банком → банк (случайная пара по seed), иначе —
