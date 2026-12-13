@@ -9,6 +9,8 @@
     3. В разделах <h2>…</h2> вставить кадры .phone-wrap по образцу демо ниже
        (тексты — дословно из app/src/main/res/values/strings.xml).
     4. Каждый кадр подписывать .phone-label: «маршрут · состояние».
+    5. Блок «Требования при редактировании» — агент читает его при переносе
+       HTML → приложение (D23); не удалять, ответы на «Решения» — вписать в него.
 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -110,6 +112,26 @@
 <body>
 <h1>КиноНить — экраны (подставить задачу)</h1>
 <p class="note">Тексты — из <code>strings.xml</code>; цвета — M3 dark fallback (dynamic color на Android 12+ может отличаться); имена/фильмы — пример.</p>
+
+<details open style="max-width:980px; margin:0 0 24px; border:1px solid var(--m3-outline, #938f99); border-radius:8px; padding:10px 14px;">
+<summary style="cursor:pointer; font-size:14px;"><b>⚙️ Требования при редактировании (агент переносит HTML → приложение, цикл D23)</b></summary>
+<ol style="font-size:13px; line-height:1.55; margin:8px 0 0; padding-left:20px;">
+  <li><b>Явные значения</b>: цвета — <code>hex</code> (в <code>:root</code> или напрямую); размеры — <code>px</code> (1px = 1dp); анимация — длительность в <code>ms</code>, easing — <code>ease</code> / <code>linear</code> / <code>ease-in-out</code> / <code>cubic-bezier(a,b,c,d)</code>.</li>
+  <li><b>Файл самодостаточный</b>: CSS/JS — инлайн, без CDN и внешних шрифтов (агент не грузит внешние ресурсы).</li>
+  <li><b>Графика</b>: SVG/CSS — инлайн. Внешние картинки (png/jpg) — в папку <code>debugging/graphics/</code> + комментарий <code>&lt;!-- img: graphics/имя.png --&gt;</code> рядом с элементом.</li>
+  <li><b>Экран</b> = один <code>&lt;h2&gt;</code>-раздел с подписями кадров «маршрут · состояние» (.phone-label).</li>
+  <li><b>Анимации</b> — CSS <code>@keyframes</code> / <code>transition</code> (или небольшой JS); что именно анимируется и когда (при входе, по тапу) — комментарием <code>/* anim: … */</code>.</li>
+  <li><b>Веб-специфика</b> (backdrop-filter, blur, 3D) — комментарий <code>&lt;!-- approx: приближённо --&gt;</code>, агент сделает аналог.</li>
+  <li><b>Новые надписи</b> — помечай <code>&lt;!-- text: агент добавит в strings.xml --&gt;</code>; существующие тексты не менять без намерения.</li>
+  <li><b>Решения (ответы впиши здесь)</b>:
+    <ul style="margin:4px 0;">
+      <li>Палитра: <b>фиксированная</b> (выключить dynamic color) | <b>динамическая</b> (твои цвета — fallback): <code>____________</code></li>
+      <li>Шрифт: системный | свой (путь к .ttf/.otf): <code>____________</code></li>
+    </ul>
+  </li>
+  <li>Готово — скажи агенту: «перенеси HTML» (или перечисли экраны).</li>
+</ol>
+</details>
 
 <h2>Группа экранов (заменить)</h2>
 <div class="row">
