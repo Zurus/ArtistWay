@@ -2,7 +2,6 @@ package com.zurus.cinethread.data.remote.api
 
 import com.zurus.cinethread.data.remote.dto.TmdbMovieCreditsResponseDto
 import com.zurus.cinethread.data.remote.dto.TmdbMovieDto
-import com.zurus.cinethread.data.remote.dto.TmdbMovieSearchResponseDto
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -26,14 +25,6 @@ interface TmdbMovieApi {
         @Path("movie_id") movieId: Int,
         @Query("language") language: String = LANGUAGE,
     ): TmdbMovieCreditsResponseDto
-
-    @GET("search/movie")
-    suspend fun searchMovie(
-        @Query("query") query: String,
-        @Query("include_adult") includeAdult: Boolean = false,
-        @Query("language") language: String = LANGUAGE,
-        @Query("page") page: Int = 1,
-    ): TmdbMovieSearchResponseDto
 
     companion object {
         const val LANGUAGE = "en-US"

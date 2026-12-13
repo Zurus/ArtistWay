@@ -2,7 +2,6 @@ package com.zurus.cinethread.data.remote.api
 
 import com.zurus.cinethread.data.remote.dto.TmdbPersonDto
 import com.zurus.cinethread.data.remote.dto.TmdbPersonMovieCreditsResponseDto
-import com.zurus.cinethread.data.remote.dto.TmdbPersonSearchResponseDto
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -14,14 +13,6 @@ import retrofit2.http.Query
  * переключить локаль без изменения DTO.
  */
 interface TmdbPersonApi {
-
-    @GET("search/person")
-    suspend fun searchPerson(
-        @Query("query") query: String,
-        @Query("include_adult") includeAdult: Boolean = false,
-        @Query("language") language: String = LANGUAGE,
-        @Query("page") page: Int = 1,
-    ): TmdbPersonSearchResponseDto
 
     @GET("person/{person_id}")
     suspend fun getPerson(

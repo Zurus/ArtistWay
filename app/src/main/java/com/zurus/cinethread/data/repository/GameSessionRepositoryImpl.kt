@@ -1,6 +1,7 @@
 package com.zurus.cinethread.data.repository
 
 import com.zurus.cinethread.core.common.AppError
+import com.zurus.cinethread.core.common.Clock
 import com.zurus.cinethread.core.common.Result
 import com.zurus.cinethread.data.local.dao.ActorDao
 import com.zurus.cinethread.data.local.dao.GameSessionDao
@@ -20,7 +21,6 @@ import com.zurus.cinethread.domain.model.GameResultReason
 import com.zurus.cinethread.domain.model.GameSession
 import com.zurus.cinethread.domain.model.GameSessionStatus
 import com.zurus.cinethread.domain.repository.GameSessionRepository
-import com.zurus.cinethread.data.time.Clock
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton

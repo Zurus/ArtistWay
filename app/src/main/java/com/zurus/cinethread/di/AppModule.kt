@@ -9,7 +9,6 @@ import com.zurus.cinethread.core.common.MainDispatcher
 import com.zurus.cinethread.core.common.SetupDepthPrefs
 import com.zurus.cinethread.core.common.SharedPreferencesSetupDepthPrefs
 import com.zurus.cinethread.data.bank.PairBankLoader
-import com.zurus.cinethread.data.time.Clock as DataClock
 import com.zurus.cinethread.domain.util.Budget
 import com.zurus.cinethread.domain.util.PairGenConfig
 import dagger.Module
@@ -45,12 +44,6 @@ object AppModule {
     @Singleton
     @DefaultDispatcher
     fun provideDefaultDispatcher(): CoroutineDispatcher = Dispatchers.Default
-
-    @Provides
-    @Singleton
-    fun provideDataClock(): DataClock = DataClock {
-        System.currentTimeMillis()
-    }
 
     @Provides
     @Singleton

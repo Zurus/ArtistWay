@@ -2294,3 +2294,43 @@ UI:
 
 ---
 
+
+---
+
+### D22. Рефакторинг: волна 1 (чистка мёртвого кода D-циклов) — 2026-12-13
+
+**Задача.** По плану (debugging.md «План (D22+)»): вырезать мёртвый код
+D-циклов, поведение не меняется.
+
+**Аудит (кто чем пользуется).**
+- `data/time/Clock` — полный дубль `core/common/Clock` (идентичный
+  `fun interface`, оба — `System.currentTimeMillis()`): data-слой
+  (3 репозитория + `TmdbRepositoryTest`) и домен
+  (`FinishGameUseCase`, `DeviceInfoProvider`) ходили в разные
+  интерфейсы, `AppModule` держал два провайдера.
+- `TmdbMovieApi.searchMovie` + `TmdbMovieSearchResponseDto` — 0 вызовов.
+- `TmdbPersonApi.searchPerson` + `TmdbPersonSearchResponseDto` — 0 вызовов.
+- `StubScreen` (ui/components, D8) — 0 ссылок.
+- Проверено и **оставлено** (в использовании): `TmdbConfigurationApi`
+  (проверка доступности + provider), `TmdbRequestLogInterceptor`
+  (D6, флаг `tmdb.logging`), `TestTags` (GameScreen + UI-тесты),
+  `ReleaseDateFilter` (D20).
+
+**Что сделано.**
+1. Удалён `data/time/Clock.kt`; единый интерфейс — `core/common/Clock.kt`
+   (KDoc обновлён: домен + data layer); импорты
+   `ActorRepositoryImpl` / `GameSessionRepositoryImpl` /
+   `MovieRepositoryImpl` / `TmdbRepositoryTest` → `core.common.Clock`;
+   `AppModule.provideDataClock()` удалён (остался один `provideClock`).
+2. Удалены эндпоинты `searchMovie` / `searchPerson` и 2 search-DTO.
+3. Удалён `StubScreen.kt`.
+4. Доки: `docs/03_data_layer.md` — search-эндпоинты и DTO выведены из
+   описаний, в списке минимальных эндпоинтов пометка «search — удалены
+   в D22, не использовались».
+
+**Проверка.** Гейт зелёный: тесты **250** (0 падений), detekt OK,
+lint OK, assembleRelease OK. (Первый прогон — транзиентный сбой lint
+UAST-детектора, повторный прогон прошёл; к изменениям не относится.)
+
+**Поведение.** Без изменений (чистое удаление + склейка двух
+интерфейсов с одинаковой сигнатурой).

@@ -10,7 +10,7 @@ DTO находятся в `data.remote.dto` и не должны попадат�
 
 ### Person DTO
 
-Используется для `/search/person` и `/person/{person_id}`.
+Используется для `/person/{person_id}`.
 
 ```kotlin
 data class TmdbPersonDto(
@@ -22,13 +22,6 @@ data class TmdbPersonDto(
     val birthday: String?,
     val deathday: String?,
     val popularity: Double?
-)
-
-data class TmdbPersonSearchResponseDto(
-    val page: Int?,
-    val results: List<TmdbPersonDto>?,
-    val totalPages: Int?,
-    val totalResults: Int?
 )
 ```
 
@@ -59,13 +52,6 @@ data class TmdbMovieDto(
     val voteAverage: Double?,
     val voteCount: Int?,
     val adult: Boolean?
-)
-
-data class TmdbMovieSearchResponseDto(
-    val page: Int?,
-    val results: List<TmdbMovieDto>?,
-    val totalPages: Int?,
-    val totalResults: Int?
 )
 ```
 
@@ -310,14 +296,6 @@ https://api.themoviedb.org/3
 ```kotlin
 interface TmdbPersonApi {
 
-    @GET("search/person")
-    suspend fun searchPerson(
-        @Query("query") query: String,
-        @Query("include_adult") includeAdult: Boolean = false,
-        @Query("language") language: String = "en-US",
-        @Query("page") page: Int = 1
-    ): TmdbPersonSearchResponseDto
-
     @GET("person/{person_id}")
     suspend fun getPerson(
         @Path("person_id") personId: Int,
@@ -344,14 +322,6 @@ interface TmdbMovieApi {
         @Path("movie_id") movieId: Int,
         @Query("language") language: String = "en-US"
     ): TmdbMovieCreditsResponseDto
-
-    @GET("search/movie")
-    suspend fun searchMovie(
-        @Query("query") query: String,
-        @Query("include_adult") includeAdult: Boolean = false,
-        @Query("language") language: String = "en-US",
-        @Query("page") page: Int = 1
-    ): TmdbMovieSearchResponseDto
 }
 
 interface TmdbConfigurationApi {
@@ -364,13 +334,14 @@ interface TmdbConfigurationApi {
 Минимально необходимые эндпоинты для MVP:
 
 ```text
-GET /search/person
 GET /person/{person_id}/movie_credits
 GET /movie/{movie_id}/credits
 GET /movie/{movie_id}
 ```
 
-`/configuration` нужен для корректной сборки URL изображений; `/search/movie` не требуется для базового игрового цикла. [1]
+`/configuration` нужен для корректной сборки URL изображений. Search-эндпоинты
+(`/search/person`, `/search/movie`) в игровом цикле не использовались —
+удалены вместе с DTO в D22 (рефакторинг, волна 1). [1]
 
 ## 4. Маппинг DTO ↔ Entity
 

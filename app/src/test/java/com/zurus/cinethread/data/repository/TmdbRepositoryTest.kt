@@ -2,6 +2,7 @@ package com.zurus.cinethread.data.repository
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.zurus.cinethread.core.common.Clock
 import com.zurus.cinethread.data.local.dao.ActorDao
 import com.zurus.cinethread.data.local.dao.ActorMovieCreditDao
 import com.zurus.cinethread.data.local.dao.GameSessionDao
@@ -18,7 +19,6 @@ import com.zurus.cinethread.data.remote.api.TmdbMovieApi
 import com.zurus.cinethread.data.remote.api.TmdbPersonApi
 import com.zurus.cinethread.data.remote.interceptor.ApiKeyInterceptor
 import com.zurus.cinethread.data.remote.interceptor.RateLimitInterceptor
-import com.zurus.cinethread.data.time.Clock
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
