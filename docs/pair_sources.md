@@ -133,6 +133,11 @@ TMDB в Postgres, предвычисленный популярный пул д�
 медиа-эндпоинты. Черновик `POST /api/pairs` (P3 post-mvp) заменён
 (2026-12-11). Клиентская реализация — фаза 5 (циклы D22+): remote
 `PairSource` по контракту + флаг выбора источника в `local.properties`.
+**Адрес сервера** — `local.properties: serverBaseUrl` →
+`BuildConfig.SERVER_BASE_URL` (то же устройство, что `pairSource`):
+dev — LAN- или VPS-IP (`http://…:8080`), пустое значение — `remote`
+выключен (поведение как сейчас); HTTP без TLS — нужен
+`android:usesCleartextTraffic="true"` (debug; в релизе — домен + TLS).
 
 | Свойство | Значение |
 |---|---|
