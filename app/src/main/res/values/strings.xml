@@ -43,9 +43,9 @@
     <string name="setup_back">Назад</string>
 
     <!-- Экран активной партии (§2.4) -->
-    <string name="game_start_actor">Старт</string>
-    <string name="game_target_actor">Цель</string>
-    <string name="game_current_actor">Текущий актёр</string>
+    <string name="game_start_actor">СТАРТ</string>
+    <string name="game_target_actor">ЦЕЛЬ</string>
+    <string name="game_current_actor">ТЕКУЩИЙ АКТЁР</string>
     <string name="game_chain">Цепочка</string>
     <string name="game_chain_empty">Пока нет шагов — выберите фильм</string>
     <string name="game_steps_count">Шагов: %1$d</string>
@@ -108,8 +108,8 @@
 
     <!-- Экран просмотра цепочки (§2.11) -->
     <string name="chain_title">Цепочка</string>
-    <string name="chain_mark_start">Старт</string>
-    <string name="chain_mark_target">Цель</string>
+    <string name="chain_mark_start">СТАРТ</string>
+    <string name="chain_mark_target">ЦЕЛЬ</string>
     <string name="chain_step_number">Шаг %1$d</string>
     <string name="chain_back">Назад</string>
     <string name="chain_not_found">Партия не найдена</string>
@@ -151,7 +151,7 @@
     <string name="game_deadend_undo">Отменить шаг</string>
     <string name="game_deadend_surrender">Сдаться</string>
     <string name="game_deadend_new_game">Новая партия</string>
-    <string name="game_target_near">Цель достижима одним переходом</string>
+    <string name="game_target_near">Цель в шаге!</string>
     <string name="game_undo">Отменить шаг</string>
 
     <!-- Пустые состояния (docs/01_concept.md §6.5/6.6/6.7) -->

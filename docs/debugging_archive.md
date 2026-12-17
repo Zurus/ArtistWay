@@ -2334,3 +2334,77 @@ UAST-детектора, повторный прогон прошёл; к изм
 
 **Поведение.** Без изменений (чистое удаление + склейка двух
 интерфейсов с одинаковой сигнатурой).
+---
+
+### D23. Визуал: neo-brutalist redesign (перенос debugging/s1.html → Compose) — 2026-12-17
+
+**Задача.** По плану (debugging.md «План (D22+)»): перенести
+визуальную спеку `debugging/s1.html` (Kivora neo-brutalist light;
+9 экранов, 28 кадров; пользователь переработал screens_my.html —
+d16dae6) в приложение. Правила из блока требований спеки:
+**1px = 1dp/1sp**; фиксированная палитра (dynamic color выключен,
+тёмной темы нет); рамки 1–2.5dp `#111111` (Ink) + жёсткие
+offset-тени без размытия; системный sans-serif, веса 700–900;
+анимации — только «нажатие 2dp/80ms» (`.btn:active`) и спиннер
+(900ms linear infinite); строки интерфейса не выдумывать.
+
+**Что сделано.**
+1. **Тема** (`ui/theme/`): `Color.kt` — neo-токены Kivora (Ink
+   `#111111`, BgPhone `#F2F3EE`, CardBg, Yellow/Green/Lime/Pink/
+   Coral/Purple, Grey, Muted, ErrorText, VcardBg, DisabledBorder);
+   `Theme.kt` — фикс. светлая M3-схема (fallback), dynamic color
+   выключен; `Type.kt` — fallback-шкала (конкретные sp/вес — явно
+   в neo-компонентах).
+2. **Neo.kt** (`ui/components/`, ~900 строк) — единый базис
+   примитивов: NeoBox (offset-тень matchParentSize + border),
+   NeoPressable (нажатие: тень стоит, тело 2dp/80ms; disabled —
+   серый/alpha 0.75/без тени), NeoButton (+`icon`), NeoOutlineButton,
+   NeoTextButton, NeoAppbar (42dp, 2dp Ink-линия, «Сдаться» —
+   жёлтое действие), NeoBanner, NeoChip (без ✓ — по спеке),
+   NeoChipShell, NeoBadge/NeoMark (капс по CSS `text-transform`),
+   NeoTimerChip, NeoStatChip (`.mchip`, `expand` — на всю строку),
+   NeoVcard, NeoLabel (капс вынесен в strings.xml — для
+   детерминизма тестов), NeoNearChip (`.tnear` — лаймовый «Цель в
+   шаге!»), NeoDot, NeoSpinner (Canvas: 3 дуги, 900ms), NeoAvatar
+   (рамка 2dp + тень 2dp, placeholder «👤»), NeoPoster
+   (placeholder «▦»), NeoTab (вкладка-папка 36×7dp), NeoHeaderCard
+   (`.hdr-card`, `contentPadding`: 8/5 в игре, 7/5 в результате),
+   NeoDialog (`.overlay`/`.modal`: 16dp/2.5dp/4dp, кнопки в
+   столбец), NeoDialogButton, CineThreadLogo (вектор
+   `res/drawable/logo_kinonit.xml`, 84×36dp).
+3. **Экраны** (все 12): Home (логотип, hero-название 26sp/900 с
+   жёлтой нижней подсветкой, статус TMDB: спиннер/точка+«Повторить
+   подключение», «Продолжить» зелёная при активной партии),
+   GameSetup (чипы 2/3/4, «Подбираем пару…», ошибка), Game (шапка
+   + «Сдаться», карточки СТАРТ/ЦЕЛЬ 100dp, текущий актёр 96dp
+   фиолетовый, «Шагов: N» + таймер-чип, «Цель в шаге!», цепочка,
+   «Выбрать фильм»/«Отменить шаг»), MoviePicker (72×108dp постеры,
+   placeholder-цвета по позиции), ActorPicker (72dp аватары,
+   целевой — жёлтая карточка + бейдж «Цель», vcard «цель не
+   найдена»), Transition (`.vprev`: аватары 100dp «↓» постер 64×96dp,
+   «Новая цепочка», vcard причины, «✓ Подтвердить»), Result won
+   (лаймовый чип «Цель достигнута!» 15sp/900/2dp/2dp, аватары 44dp,
+   `.mchip`), Result non-win («Партия завершена» + причина,
+   «Шаги не были сделаны.»), Chain (полная ChainView + метрики +
+   строка «Время: …»), Error (neo-типографика + кнопки),
+   About (разделы в `.card`, метки 11sp/700 muted), Rules (`.rcard`
+   блоки + «Начать игру»).
+4. **Общие компоненты**: ChainView (56dp/32×48dp, метки СТАРТ/ЦЕЛЬ
+   — NeoMark, «Шаг N» — NeoChipShell; сворачивание «Показать всё»),
+   DeadEndDialog (NeoDialog: «Отменить шаг»/«Сдаться»/«Новая
+   партия»), OfflineBanner (NeoBanner), LoadingState/UiStateView
+   (NeoSpinner + ErrorBox с «Повторить»), EmptyState,
+   ResultWidgets (`ResultMetrics` — 2 `.mchip` по 1fr).
+5. **strings.xml**: `game_target_near` → «Цель в шаге!» (изменение
+   из mockup); капс меток в самих строках: `СТАРТ`, `ЦЕЛЬ`,
+   «ТЕКУЩИЙ АКТЁР», «ЦЕПОЧКА»-метки ChainView — по CSS
+   `text-transform: uppercase`.
+6. **Тесты**: `MainActivityUiTest` обновлён под новые строки
+   («СТАРТ»/«ЦЕЛЬ», «Цель в шаге!»); поведение сценариев
+   (happy path, тупик, отмена, ошибка сети) не менялось.
+
+**Проверка.** Гейт зелёный: тесты **250** (0 падений), detekt OK,
+lint OK, assembleRelease OK (GATE: PASS).
+
+**Поведение.** Без изменений (чистый визуальный перенос); навигация,
+ViewModel'ы, домен и data-слой не тронуты.

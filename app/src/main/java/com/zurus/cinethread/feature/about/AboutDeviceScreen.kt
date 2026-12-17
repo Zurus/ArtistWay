@@ -8,17 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,17 +16,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import com.zurus.cinethread.R
 import com.zurus.cinethread.core.ui.UiState
 import com.zurus.cinethread.domain.model.DeviceInfo
 import com.zurus.cinethread.domain.model.NetworkType
-import com.zurus.cinethread.ui.components.EmptyState
+import com.zurus.cinethread.ui.components.NeoAppbar
+import com.zurus.cinethread.ui.components.NeoBox
+import com.zurus.cinethread.ui.components.NeoButton
+import com.zurus.cinethread.ui.components.NeoSpinner
 import com.zurus.cinethread.ui.components.resolve
-import com.zurus.cinethread.ui.navigation.NavRoutes
+import com.zurus.cinethread.ui.theme.Ink
+import com.zurus.cinethread.ui.theme.Muted
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,8 +44,9 @@ import java.util.Locale
  * доступные **без разрешений** (5 разделов) + открытый список того, что
  * приложение не собирает. Данные — [AboutDeviceViewModel] →
  * [com.zurus.cinethread.data.device.DeviceInfoProvider].
+ * D23 — neo-типографика: разделы в карточках .card (1px/ink, 10dp, 2dp
+ * тень), метки 11sp/700 (muted), значения 11.5sp/700.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutDeviceScreen(
     navController: NavHostController,
@@ -58,44 +55,44 @@ fun AboutDeviceScreen(
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.about_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.about_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
+    Column(Modifier.fillMaxSize()) {
+        NeoAppbar(
+            title = stringResource(R.string.about_title),
+            onBack = { navController.popBackStack() },
+            backDescription = stringResource(R.string.about_back),
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Text(
                 stringResource(R.string.about_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Muted,
             )
             when (val currentState = state) {
-                UiState.Loading -> AboutDeviceLoading()
+                UiState.Loading -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        NeoSpinner()
+                    }
+                }
+
                 UiState.Empty -> Unit
                 is UiState.Error ->
-                    EmptyState(
+                    ErrorContent(
                         text = currentState.text.resolve(),
-                        actionLabel = stringResource(R.string.about_retry),
-                        onAction = viewModel::load,
-                        modifier = Modifier.fillMaxWidth(),
+                        onRetry = viewModel::load,
                     )
+
                 is UiState.Content -> DeviceInfoContent(currentState.value)
             }
         }
@@ -103,23 +100,34 @@ fun AboutDeviceScreen(
 }
 
 @Composable
-private fun AboutDeviceLoading() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 24.dp),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator()
+private fun ErrorContent(text: String, onRetry: () -> Unit) {
+    NeoBox(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Muted,
+            )
+            NeoButton(
+                text = stringResource(R.string.about_retry),
+                onClick = onRetry,
+                fullWidth = true,
+                small = true,
+            )
+        }
     }
 }
 
 @Composable
 private fun DeviceInfoContent(info: DeviceInfo) {
-    InfoSection(stringResource(R.string.about_section_identity)) {
+    InfoSection(title = stringResource(R.string.about_section_identity)) {
         InfoRow(
             label = stringResource(R.string.about_row_android_id),
-            value = info.androidId ?: "—",
+            value = info.androidId ?: stringResource(R.string.about_value_unknown),
             note = stringResource(R.string.about_row_android_id_note),
         )
         InfoRow(
@@ -136,7 +144,7 @@ private fun DeviceInfoContent(info: DeviceInfo) {
             value = stringResource(R.string.about_value_no_account),
         )
     }
-    InfoSection(stringResource(R.string.about_section_device)) {
+    InfoSection(title = stringResource(R.string.about_section_device)) {
         InfoRow(stringResource(R.string.about_row_manufacturer), info.manufacturer)
         InfoRow(stringResource(R.string.about_row_model), info.model)
         InfoRow(stringResource(R.string.about_row_android), info.androidVersion)
@@ -157,7 +165,7 @@ private fun DeviceInfoContent(info: DeviceInfo) {
             },
         )
     }
-    InfoSection(stringResource(R.string.about_section_app)) {
+    InfoSection(title = stringResource(R.string.about_section_app)) {
         InfoRow(
             stringResource(R.string.about_row_app_version),
             "${info.appVersionName} (${info.appBuildNumber})",
@@ -186,11 +194,12 @@ private fun DeviceInfoContent(info: DeviceInfo) {
             },
         )
     }
-    InfoSection(stringResource(R.string.about_section_not_collected)) {
+    InfoSection(title = stringResource(R.string.about_section_not_collected)) {
         Text(
             stringResource(R.string.about_not_collected_text),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Muted,
         )
     }
 }
@@ -204,17 +213,20 @@ private fun networkLabel(type: NetworkType): String = when (type) {
     NetworkType.UNKNOWN -> stringResource(R.string.about_value_unknown)
 }
 
+/** Раздел-карточка: заголовок 12sp/800 + строки. */
 @Composable
 private fun InfoSection(
     title: String,
     footnote: String? = null,
     content: @Composable () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    NeoBox(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Ink,
             )
             Column(
                 Modifier.padding(top = 8.dp),
@@ -225,8 +237,9 @@ private fun InfoSection(
             if (footnote != null) {
                 Text(
                     footnote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Muted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -234,6 +247,7 @@ private fun InfoSection(
     }
 }
 
+/** Строка «метка — значение»: 11sp (метка muted, значение ink). */
 @Composable
 private fun InfoRow(
     label: String,
@@ -241,25 +255,30 @@ private fun InfoRow(
     note: String? = null,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Top) {
             Text(
                 label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Muted,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 value,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Ink,
                 maxLines = 2,
                 textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
             )
         }
         if (note != null) {
             Text(
                 note,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Muted,
             )
         }
     }

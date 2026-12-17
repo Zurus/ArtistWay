@@ -6,15 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,23 +19,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import com.zurus.cinethread.R
 import com.zurus.cinethread.core.common.SetupDepthPrefs
 import com.zurus.cinethread.core.ui.UiState
-import com.zurus.cinethread.ui.components.EmptyState
-import com.zurus.cinethread.ui.components.LoadingState
+import com.zurus.cinethread.ui.components.NeoButton
+import com.zurus.cinethread.ui.components.NeoChip
+import com.zurus.cinethread.ui.components.NeoOutlineButton
+import com.zurus.cinethread.ui.components.NeoSpinner
 import com.zurus.cinethread.ui.components.resolve
 import com.zurus.cinethread.ui.navigation.NavRoutes
+import com.zurus.cinethread.ui.theme.Ink
+import com.zurus.cinethread.ui.theme.Muted
 
 /**
- * Экран подготовки к игре (docs/01_concept.md, §2.3; docs/debugging.md D5):
- * выбор глубины пары 2/3/4 (по умолчанию 2, сохраняется), кнопка
- * «Подобрать пару»; во время генерации — «Подбираем пару глубины N…»;
- * при ошибке — сообщение и «Повторить»; успех → переход к активной партии.
+ * Экран подготовки к игре (docs/01_concept.md, §2.3; docs/debugging.md D5;
+ * D23 — debugging/s1.html, секция «Game Setup»): «Новая партия» 17sp/900,
+ * «Глубина пары» + чипы 2/3/4 (выбранный — жёлтый), предупреждение для
+ * глубины > 2, «Подобрать пару» / «Назад». Генерация — спиннер +
+ * «Подбираем пару глубины N…»; ошибка — текст + «Повторить».
  */
 @Composable
 fun GameSetupScreen(
@@ -63,7 +66,7 @@ fun GameSetupScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -71,81 +74,122 @@ fun GameSetupScreen(
             is UiState.Empty -> {
                 Text(
                     text = stringResource(R.string.setup_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Ink,
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(14.dp))
                 Text(
                     text = stringResource(R.string.setup_depth_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Ink,
                 )
                 Text(
                     text = stringResource(R.string.setup_depth_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Muted,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 3.dp),
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     for (option in SetupDepthPrefs.MIN_DEPTH..SetupDepthPrefs.MAX_DEPTH) {
-                        FilterChip(
+                        NeoChip(
+                            text = option.toString(),
                             selected = depth == option,
                             onClick = { viewModel.setDepth(option) },
-                            label = { Text(option.toString()) },
                         )
                     }
                 }
                 if (depth > SetupDepthPrefs.MIN_DEPTH) {
                     Text(
                         text = stringResource(R.string.setup_depth_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Muted,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp),
+                            .padding(top = 10.dp),
                         textAlign = TextAlign.Center,
                     )
                 }
-                Spacer(Modifier.height(32.dp))
-                Button(
+                Spacer(Modifier.height(16.dp))
+                NeoButton(
+                    text = stringResource(R.string.setup_start),
                     onClick = viewModel::start,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    Text(stringResource(R.string.setup_start))
-                }
-                OutlinedButton(
+                    fullWidth = true,
+                )
+                Spacer(Modifier.height(8.dp))
+                NeoOutlineButton(
+                    text = stringResource(R.string.setup_back),
                     onClick = { navController.popBackStack() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .padding(top = 8.dp),
-                ) {
-                    Text(stringResource(R.string.setup_back))
-                }
+                    fullWidth = true,
+                )
             }
 
             is UiState.Loading ->
-                LoadingState(
-                    text = stringResource(R.string.setup_generating_depth, depth),
-                )
+                GeneratingState(depth)
 
             is UiState.Error ->
-                EmptyState(
+                NeoCenteredError(
                     text = currentState.text.resolve(),
                     actionLabel = stringResource(R.string.setup_retry),
                     onAction = viewModel::start,
-                    modifier = Modifier.fillMaxWidth(),
                 )
 
             // На миг между Content и pop-навигацией.
-            is UiState.Content ->
-                LoadingState(
-                    text = stringResource(R.string.setup_generating_depth, depth),
-                )
+            is UiState.Content -> GeneratingState(depth)
         }
+    }
+}
+
+/** «Подбираем пару глубины N…» (spec: кадр «генерация пары»). */
+@Composable
+private fun GeneratingState(depth: Int) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        NeoSpinner()
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.setup_generating_depth, depth),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Ink,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Ошибка генерации (spec: кадр «ошибка (NoValidPair)»). */
+@Composable
+private fun NeoCenteredError(text: String, actionLabel: String, onAction: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Ink,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        NeoButton(text = actionLabel, onClick = onAction, small = true)
     }
 }

@@ -8,108 +8,120 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.zurus.cinethread.R
-import com.zurus.cinethread.ui.navigation.NavRoutes
+import com.zurus.cinethread.ui.components.NeoAppbar
+import com.zurus.cinethread.ui.components.NeoBox
+import com.zurus.cinethread.ui.components.NeoButton
+import com.zurus.cinethread.ui.components.NeoLabel
+import com.zurus.cinethread.ui.theme.Ink
+import com.zurus.cinethread.ui.theme.Muted
+import com.zurus.cinethread.ui.theme.Yellow
 
 /**
- * Экран правил (docs/01_concept.md, §2.2):
- * цель, схема связи, пример, правила недопустимых переходов.
- * Статичный контент — ViewModel не требуется (docs/05_roadmap.md, пункт 4:
- * в файловой структуре этапа для RulesScreen нет ViewModel).
+ * Экран правил (docs/01_concept.md, §2.2; D23 — debugging/s1.html,
+ * секция «Rules»): шапка «← | Как играть», заголовок 17sp/900, блоки
+ * .rcard (схема, цель, ограничение на 3 пункта, пример) и
+ * «Начать игру» (жёлтая).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RulesScreen(navController: NavHostController) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.rules_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.rules_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
+fun RulesScreen(
+    navController: NavHostController,
+) {
+    Column(Modifier.fillMaxSize()) {
+        NeoAppbar(
+            title = stringResource(R.string.rules_title),
+            onBack = { navController.popBackStack() },
+            backDescription = stringResource(R.string.common_back),
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
+            Text(
+                stringResource(R.string.rules_title),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Black,
+                color = Ink,
+            )
+            RuleCard(stringResource(R.string.rules_scheme))
             RuleCard(stringResource(R.string.rules_goal))
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(R.string.rules_scheme),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
+            RuleSection(
+                title = stringResource(R.string.rules_limit_1),
+                items = listOf(
+                    stringResource(R.string.rules_limit_2),
+                    stringResource(R.string.rules_limit_3),
+                ),
+            )
             RuleCard(stringResource(R.string.rules_example))
-            RuleCard(stringResource(R.string.rules_finish))
-            RuleCard(stringResource(R.string.rules_depth))
-            RuleCard(stringResource(R.string.rules_limit_1))
-            RuleCard(stringResource(R.string.rules_limit_2))
-            RuleCard(stringResource(R.string.rules_limit_3))
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    navController.navigate(NavRoutes.GAME_SETUP) {
-                        popUpTo(NavRoutes.HOME) { inclusive = true }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-            ) {
-                Text(stringResource(R.string.rules_start_game))
-            }
-            OutlinedButton(
+            Spacer(Modifier.weight(1f))
+            NeoButton(
+                text = stringResource(R.string.rules_start_game),
                 onClick = { navController.popBackStack() },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-            ) {
-                Text(stringResource(R.string.rules_back))
-            }
+                fullWidth = true,
+            )
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
+/** Блок .rcard: 1px/ink, радиус 10dp, тень 2dp, текст 11.5sp/600. */
 @Composable
 private fun RuleCard(text: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    NeoBox(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = text,
-            modifier = Modifier.padding(16.dp),
-            style = MaterialTheme.typography.bodyLarge,
+            text,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Ink,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
         )
+    }
+}
+
+/** Блок «Ограничения»: заголовок + маркированный список. */
+@Composable
+private fun RuleSection(title: String, items: List<String>) {
+    NeoBox(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                title,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
+            )
+            items.forEach { item ->
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text("•", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(
+                        item,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 }

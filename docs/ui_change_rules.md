@@ -8,7 +8,7 @@
 
 | Носитель | Где | Что это |
 |---|---|---|
-| **Код приложения** | `app/src/main/java/…/feature/*/*.kt`, `ui/components/*.kt`, `ui/Color.kt` (M3 fallback), `res/values/strings.xml` | Настоящее UI (Jetpack Compose). **Источник правды.** |
+| **Код приложения** | `app/src/main/java/…/feature/*/*.kt`, `ui/components/*.kt`, `ui/theme/Color.kt` (neo-токены, D23), `res/values/strings.xml` | Настоящее UI (Jetpack Compose). **Источник правды.** |
 | **Галерея** | `debugging/screens_all.html` (кадры 248×470, 12 маршрутов) | Статичные HTML-«фотографии» экранов для просмотра и сверки. Не управляет кодом. |
 
 **Золотое правило: код меняется первым, галерея — вслед за ним.**
@@ -21,7 +21,8 @@
 |---|---|
 | `app/src/main/java/com/zurus/cinethread/feature/<экран>/*.kt` | Реализация экранов |
 | `app/src/main/java/…/ui/components/ChainView.kt` | Общий вид цепочки (ChainView), «Цель»/«Старт»-бейджи |
-| `app/src/main/java/…/ui/Color.kt` | M3-цвета fallback (их же дублируют CSS-переменные галереи) |
+| `app/src/main/java/…/ui/theme/Color.kt` | **Д23**: фиксированные neo-токены (Kivora neo-brutalist light; M3-схема — только fallback) |
+| `app/src/main/java/…/ui/components/Neo.kt` | **Д23**: neo-примитивы (NeoBox, NeoButton, NeoAppbar, NeoAvatar, NeoPoster, NeoChip, NeoHeaderCard, NeoDialog, NeoSpinner, NeoDot, NeoMark, NeoTab, CineThreadLogo и др.) — единственный базис визуала |
 | `app/src/main/res/values/strings.xml` | **Все** строки интерфейса, дословно |
 | `app/src/main/java/…/nav/NavRoutes.kt`, `AppNavHost` | 12 маршрутов (home, rules, about, game_setup, game/…, movie_picker/…, actor_picker/…, transition/…, result_won/…, result_non_win/…, chain/…, error/…) |
 | `docs/ui_mockups.md` | Рецептура мокапов: конвенции размеров, ×0.69, как рисовать состояния |
@@ -32,7 +33,7 @@
 ## 3. Типовой цикл доработки
 
 1. **Запрос пользователя.** Что, на каком экране, в каком состоянии;
-   точные формулировки строк (или «из strings.xml»), размеры в dp, цвета — по M3-ролям.
+   точные формулировки строк (или «из strings.xml»), размеры в dp, цвета — по neo-токенам `ui/theme/Color.kt` (D23).
 2. **Ассистент читает** код экрана + `strings.xml` + кадр галереи, который затронет.
 3. **Меняет код.** Если нужна новая строка — сначала `strings.xml`, потом Compose
    (`stringResource(R.string.…)`).
@@ -46,7 +47,7 @@
 
 | Запрос | Код | Галерея / доки |
 |---|---|---|
-| Цвет (кнопка, заголовок, фон) | `Color.kt` / компонент (M3-роль: primary, surface…) | CSS-переменные `:root` в шапке HTML — обязаны дублировать `Color.kt` |
+| Цвет (кнопка, заголовок, фон) | `ui/theme/Color.kt` / neo-компонент (D23: фикс. палитра Kivora, без M3-ролей) | CSS-переменные `:root` в шапке HTML — обязаны дублировать `Color.kt` |
 | Размер (44dp → 56dp) | значение в экране (dp) | кадр (56px = 56dp, т.к. 56 ≤ 56; >56dp — ×0.69) + `screens_inventory.md` |
 | Новая строка | `strings.xml` → Compose | дословно в кадр; никогда не «заглушки» |
 | Новый экран / состояние | код + (при новом экране) маршрут в `NavRoutes`/`AppNavHost` | новый кадр в нужной группе + инвентарь |
@@ -71,8 +72,8 @@
 
 ## 6. Размеры и типографика
 
-- Размеры — в dp в коде; M3-типографика по ролям (headlineSmall, titleMedium,
-  bodyLarge, bodyMedium, bodySmall) — не «на глаз».
+- Размеры — в dp в коде; типографика — явные sp/вес в neo-компонентах (D23;
+  fallback для прямых обращений `MaterialTheme.typography.*` — `ui/theme/Type.kt`).
 - Кнопки: filled Button — 52dp, OutlinedButton — 48dp (высота по коду,
   в кадре 36/33px при ×0.69).
 - Портреты/постеры (D21b/D21c): Старт/Цель в игре 100dp, «Текущий актёр» 96dp,
@@ -81,7 +82,8 @@
 
 ## 7. Цвета
 
-- Галерея показывает **M3 dark fallback** из `Color.kt`; на Android 12+ с dynamic
+- Галерея показывает **фиксированную neo-палитру** из `ui/theme/Color.kt` (D23;
+  dynamic color выключен, тёмной темы нет); на Android 12+
   color реальные цвета будут другими — это нормально, помечено в шапке галереи.
 - Любая смена цвета в коде ⇒ синхронное обновление CSS-переменных в галерее,
   иначе галерея врёт.
@@ -149,7 +151,7 @@
 > **Экран:** result_won (после победы)
 > **Состояние:** основное / диалог / ошибка — какое именно
 > **Что изменить:** (одним-двумя предложениями, словами)
-> **Точные параметры (если есть):** строка дословно / размер в dp / M3-роль цвета /
+> **Точные параметры (если есть):** строка дословно / размер в dp / neo-токен цвета (D23) /
 > длительность анимации
 > **Сначала в галерее (предложение) или сразу в код:** по умолчанию — сразу в код,
 > галерея вслед

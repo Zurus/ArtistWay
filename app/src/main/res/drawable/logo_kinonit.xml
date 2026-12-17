@@ -1,0 +1,66 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp"
+    android:height="36dp"
+    android:viewportWidth="84"
+    android:viewportHeight="36">
+
+    <!-- рёбра графа: актёр → фильм → актёр (spec debugging/s1.html, home-hero) -->
+    <path
+        android:pathData="M20,18 L34,18"
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M50,18 L64,18"
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+
+    <!-- центральный узел-фильм: кадр с перфорацией -->
+    <path
+        android:pathData="M37,9 L47,9 A4,4 0 0 1 51,13 L51,23 A4,4 0 0 1 47,27 L37,27 A4,4 0 0 1 33,23 L33,13 A4,4 0 0 1 37,9 Z"
+        android:fillColor="#7A5CFF"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.5" />
+    <path
+        android:pathData="M36,12 H38.5 V14.5 H36 Z"
+        android:fillColor="#FDFBF7" />
+    <path
+        android:pathData="M45.5,12 H48 V14.5 H45.5 Z"
+        android:fillColor="#FDFBF7" />
+    <path
+        android:pathData="M36,21.5 H38.5 V24 H36 Z"
+        android:fillColor="#FDFBF7" />
+    <path
+        android:pathData="M45.5,21.5 H48 V24 H45.5 Z"
+        android:fillColor="#FDFBF7" />
+    <path
+        android:pathData="M39.5,15 L44,18 L39.5,21 Z"
+        android:fillColor="#FFFFFF" />
+
+    <!-- актёр-старт -->
+    <path
+        android:pathData="M2.5,18 A8.5,8.5 0 1 1 19.5,18 A8.5,8.5 0 1 1 2.5,18 Z"
+        android:fillColor="#FFD43B"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.5" />
+    <path
+        android:pathData="M9,15.5 A2,2 0 1 1 13,15.5 A2,2 0 1 1 9,15.5 Z"
+        android:fillColor="#111111" />
+    <path
+        android:pathData="M7,23.2 C7,21 8.8,19.3 11,19.3 C13.2,19.3 15,21 15,23.2 L15,23.7 L7,23.7 Z"
+        android:fillColor="#111111" />
+
+    <!-- актёр-цель -->
+    <path
+        android:pathData="M64.5,18 A8.5,8.5 0 1 1 81.5,18 A8.5,8.5 0 1 1 64.5,18 Z"
+        android:fillColor="#32D583"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.5" />
+    <path
+        android:pathData="M71,15.5 A2,2 0 1 1 75,15.5 A2,2 0 1 1 71,15.5 Z"
+        android:fillColor="#111111" />
+    <path
+        android:pathData="M69,23.2 C69,21 70.8,19.3 73,19.3 C75.2,19.3 77,21 77,23.2 L77,23.7 L69,23.7 Z"
+        android:fillColor="#111111" />
+</vector>

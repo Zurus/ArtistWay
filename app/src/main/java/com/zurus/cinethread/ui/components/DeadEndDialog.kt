@@ -1,12 +1,6 @@
 package com.zurus.cinethread.ui.components
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import com.zurus.cinethread.R
 import com.zurus.cinethread.domain.usecase.DeadEndCause
@@ -17,6 +11,9 @@ import com.zurus.cinethread.domain.usecase.DeadEndStatus.DeadEnd
  * Диалог тупика (docs/04_algorithms.md §4.3; docs/01_concept.md §6.8):
  * тупик — валидное состояние партии, а не исключение; игроку предлагаются
  * «Отменить шаг» / «Сдаться» / «Новая партия».
+ *
+ * D23 — neo-диалог по debugging/s1.html (кадр «game · тупик»): карточка
+ * 16dp/рамка 2.5dp/тень 4dp, кнопки в столбец (`.textbtn`).
  *
  * @param canUndo отмена доступна, если в цепочке есть хотя бы один шаг.
  */
@@ -37,29 +34,17 @@ fun DeadEndDialog(
         }
         else -> stringResource(R.string.game_deadend_no_path)
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.game_deadend_title)) },
-        text = {
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        },
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                if (canUndo) {
-                    TextButton(onClick = onUndo) {
-                        Text(stringResource(R.string.game_deadend_undo))
-                    }
-                }
-                TextButton(onClick = onSurrender) {
-                    Text(stringResource(R.string.game_deadend_surrender))
-                }
-                TextButton(onClick = onNewGame) {
-                    Text(stringResource(R.string.game_deadend_new_game))
-                }
-            }
-        },
+    val buttons = buildList {
+        if (canUndo) {
+            add(NeoDialogButton(stringResource(R.string.game_deadend_undo), onUndo))
+        }
+        add(NeoDialogButton(stringResource(R.string.game_deadend_surrender), onSurrender))
+        add(NeoDialogButton(stringResource(R.string.game_deadend_new_game), onNewGame))
+    }
+    NeoDialog(
+        title = stringResource(R.string.game_deadend_title),
+        message = message,
+        onDismiss = onDismiss,
+        buttons = buttons,
     )
 }

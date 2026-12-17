@@ -3,24 +3,30 @@ package com.zurus.cinethread.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.zurus.cinethread.R
 import com.zurus.cinethread.core.ui.UiState
 import com.zurus.cinethread.core.ui.UiText
+import com.zurus.cinethread.ui.theme.Ink
+import com.zurus.cinethread.ui.theme.Muted
 
 /**
  * Индикатор загрузки (docs/05_roadmap.md, пункт 4, компонент LoadingState).
+ *
+ * D23 (debugging/s1.html): neo-спиннер 32dp (серое кольцо + дуги ink/yellow),
+ * подпись 12sp/700.
  */
 @Composable
 fun LoadingState(
@@ -32,12 +38,15 @@ fun LoadingState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator()
+        NeoSpinner()
         if (text != null) {
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = text,
-                modifier = Modifier.padding(top = 16.dp),
-                style = MaterialTheme.typography.bodyLarge,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Ink,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -110,6 +119,10 @@ fun <T> UiStateView(
     }
 }
 
+/**
+ * Состояние ошибки экрана (docs/01_concept.md §6.11/6.12): заголовок
+ * 12sp/800, текст 11sp/600, «Повторить» (spec: кадр «movie_picker · ошибка»).
+ */
 @Composable
 private fun ErrorBox(
     modifier: Modifier,
@@ -125,27 +138,31 @@ private fun ErrorBox(
         if (title != null) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Ink,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Muted,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
             )
         } else {
             Text(
                 text = text,
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Ink,
                 textAlign = TextAlign.Center,
             )
         }
         if (onRetry != null) {
-            Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
-                Text(stringResource(R.string.common_retry))
-            }
+            Spacer(Modifier.height(12.dp))
+            NeoButton(text = stringResource(R.string.common_retry), onClick = onRetry, small = true)
         }
     }
 }

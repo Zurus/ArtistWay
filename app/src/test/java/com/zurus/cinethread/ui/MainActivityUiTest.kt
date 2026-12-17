@@ -89,7 +89,8 @@ class MainActivityUiTest {
         click("Подтвердить")
         expectVisible("Шагов: 1")
         // После коммита проверка тупика: цель в одном переходе (docs/04 §4.1).
-        expectVisible("Цель достижима одним переходом")
+        // D23 (debugging/s1.html): текст изменён на «Цель в шаге!» (mockup).
+        expectVisible("Цель в шаге!")
 
         // Шаг 2: фильм 102 → актёр 3 (цель) → победа.
         click("Выбрать фильм")
@@ -157,13 +158,14 @@ class MainActivityUiTest {
 
     @Test
     fun `game screen - start and target visible under the app bar at step 0`() {
-        // D11 (docs/debugging.md): на шаге 0 метки «Старт»/«Цель» и имена
+        // D11 (docs/debugging.md): на шаге 0 метки «СТАРТ»/«ЦЕЛЬ» и имена
         // актёров видны без скролла; блок старт/цель не уезжает под шапку.
+        // D23: метки капитализированы в strings.xml (не в composable).
         click("Начать игру")
         click("Подобрать пару")
 
-        expectVisible("Старт")
-        expectVisible("Цель")
+        expectVisible("СТАРТ")
+        expectVisible("ЦЕЛЬ")
         // «Актёр 1» встречается дважды: в заголовке старта и в карточке
         // текущего актёра — обе ноды вьюпортны на шаге 0.
         val actor1Nodes = composeRule.onAllNodesWithText("Актёр 1")
@@ -178,10 +180,10 @@ class MainActivityUiTest {
         // TopAppBar (заголовок шапки виден, карточка под ним).
         val appBarBottom = composeRule.onNodeWithTag(TestTags.GAME_APP_BAR)
             .getUnclippedBoundsInRoot().bottom
-        val startTop = composeRule.onNodeWithText("Старт")
+        val startTop = composeRule.onNodeWithText("СТАРТ")
             .getUnclippedBoundsInRoot().top
         org.junit.Assert.assertTrue(
-            "«Старт» должен быть под шапкой: start.top=${startTop.value}, " +
+            "«СТАРТ» должен быть под шапкой: start.top=${startTop.value}, " +
                 "appBar.bottom=${appBarBottom.value}",
             startTop > appBarBottom,
         )
