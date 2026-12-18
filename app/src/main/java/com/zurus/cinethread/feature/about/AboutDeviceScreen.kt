@@ -172,6 +172,14 @@ private fun DeviceInfoContent(info: DeviceInfo) {
         )
         InfoRow(stringResource(R.string.about_row_pair_source), info.pairSourceMode)
         InfoRow(
+            stringResource(R.string.about_row_app_mode),
+            if (info.appMode == "test") {
+                stringResource(R.string.about_app_mode_test)
+            } else {
+                stringResource(R.string.about_app_mode_prod)
+            },
+        )
+        InfoRow(
             stringResource(R.string.about_row_bank),
             if (info.bankVersion > 0) {
                 "v" + info.bankVersion

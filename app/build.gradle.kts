@@ -34,6 +34,21 @@ val tmdbLogging: Boolean = localProperties.getProperty("tmdb.logging", "false").
 // просто идёт в онлайн (без ошибки). Заменяет D7-флаг pairBank.enabled.
 val pairSource: String = localProperties.getProperty("pairSource", "auto").trim().ifEmpty { "auto" }
 
+// D24 (docs/debugging.md): appMode — режим работы (стратегия данных):
+// test | prod (default test — решение пользователя 2026-12-17: пока бэкенд
+// B4 не готов, экраны проверяются на фиксированных демо-данных без сети).
+// test — DemoPairSource + фиктивные репозитории (сети нет вовсе);
+// prod — как раньше (pairSource: auto/online/bank/remote, TMDB-проверка).
+// Release-сборка — принудительно prod (ниже). Неизвестное значение → prod + warning.
+val appModeRaw: String = localProperties.getProperty("appMode", "test").trim().ifEmpty { "test" }
+val appMode: String =
+    if (appModeRaw.trim().lowercase() in setOf("test", "prod")) {
+        appModeRaw.trim().lowercase()
+    } else {
+        System.err.println("[build] appMode: unknown value \"$appModeRaw\" — using prod")
+        "prod"
+    }
+
 android {
     namespace = "com.zurus.cinethread"
     compileSdk = 35
@@ -55,6 +70,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // D24: режим работы (test|prod, default test — local.properties `appMode`).
+            buildConfigField("String", "APP_MODE", "\"$appMode\"")
+        }
         release {
             // docs/05_roadmap.md, Этап 6, пункт 1: R8-минификация release-сборки.
             isMinifyEnabled = true
@@ -63,6 +82,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // D24: release-сборка — всегда prod (демо-режим — только debug/dev).
+            buildConfigField("String", "APP_MODE", "\"prod\"")
         }
     }
 

@@ -26,6 +26,7 @@ enum class NetworkType {
  * @property firstLaunchMillis дата первого запуска, мс с эпохи.
  * @property batteryLevel заряд 0..100; `-1` — неизвестно.
  * @property pairSourceMode `BuildConfig.PAIR_SOURCE` (auto/online/bank/remote).
+ * @property appMode `BuildConfig.APP_MODE` (test/prod, D24).
  * @property bankVersion версия банка из assets (0 — банка нет/бит).
  */
 data class DeviceInfo(
@@ -49,6 +50,7 @@ data class DeviceInfo(
     val appVersionName: String,
     val appBuildNumber: Long,
     val pairSourceMode: String,
+    val appMode: String,
     val bankVersion: Int,
     val sessionCount: Int,
     // Разрешения

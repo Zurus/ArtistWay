@@ -74,6 +74,7 @@ class DeviceInfoProviderImpl @Inject constructor(
             appVersionName = packageInfo.versionName.orEmpty(),
             appBuildNumber = versionCodeOf(packageInfo),
             pairSourceMode = BuildConfig.PAIR_SOURCE,
+            appMode = BuildConfig.APP_MODE,
             bankVersion = pairBankLoader.load().version,
             sessionCount = gameSessionDao.count(),
             declaredPermissions = declaredPermissions(),

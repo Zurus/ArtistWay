@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
+import com.zurus.cinethread.BuildConfig
 import com.zurus.cinethread.R
 import com.zurus.cinethread.core.common.SetupDepthPrefs
 import com.zurus.cinethread.core.ui.UiState
@@ -109,8 +110,13 @@ fun GameSetupScreen(
                     }
                 }
                 if (depth > SetupDepthPrefs.MIN_DEPTH) {
+                    val warning = if (BuildConfig.APP_MODE == "test") {
+                        stringResource(R.string.setup_depth_test_limit)
+                    } else {
+                        stringResource(R.string.setup_depth_warning)
+                    }
                     Text(
-                        text = stringResource(R.string.setup_depth_warning),
+                        text = warning,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Muted,

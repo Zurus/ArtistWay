@@ -1,5 +1,6 @@
 package com.zurus.cinethread.ui
 
+import com.zurus.cinethread.di.DataModeModule
 import com.zurus.cinethread.di.RepositoryModule
 import com.zurus.cinethread.domain.repository.ActorRepository
 import com.zurus.cinethread.domain.repository.DataAvailabilityChecker
@@ -15,15 +16,16 @@ import javax.inject.Singleton
 /**
  * Подмена data layer в Compose UI-тестах (docs/05_roadmap.md, Этап 6):
  * вместо Retrofit/Room/генератора — детерминированные in-memory двойники
- * ([UiTestDoubles]). `@TestInstallIn(replaces = [RepositoryModule])` подменяет
- * `@Binds` основного [RepositoryModule] в тестовом Hilt-графе всех
- * `@HiltAndroidTest`-тестов source set (включая HiltGraphTest — он проверяет
- * только сборку графа, двойники ему подходят).
+ * ([UiTestDoubles]). `@TestInstallIn(replaces = [RepositoryModule,
+ * DataModeModule])` подменяет @Binds основного [RepositoryModule] и
+ * @Provides-выбор по режиму [DataModeModule] (D24) в тестовом Hilt-графе
+ * всех `@HiltAndroidTest`-тестов source set (включая HiltGraphTest —
+ * он проверяет только сборку графа, двойники ему подходят).
  */
 @Module
 @TestInstallIn(
     components = [SingletonComponent::class],
-    replaces = [RepositoryModule::class],
+    replaces = [RepositoryModule::class, DataModeModule::class],
 )
 object UiTestRepositoriesModule {
 

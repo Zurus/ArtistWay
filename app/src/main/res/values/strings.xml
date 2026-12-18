@@ -14,6 +14,7 @@
     <string name="home_start_game">Начать игру</string>
     <string name="home_how_to_play">Как играть</string>
     <string name="home_tmdb_available">Данные TMDB доступны</string>
+    <string name="home_demo_mode">Демо-режим: данные фиксированные, сети нет</string>
     <string name="home_tmdb_unavailable">Не удалось подключиться к TMDB</string>
     <string name="home_retry_connection">Повторить подключение</string>
     <string name="home_checking">Проверяем подключение…</string>
@@ -36,6 +37,7 @@
     <string name="setup_depth_title">Глубина пары</string>
     <string name="setup_depth_subtitle">Сколько фильмов придётся найти, чтобы дойти от стартового актёра до целевого</string>
     <string name="setup_depth_warning">На медленном соединении подбор такой пары может занять несколько минут</string>
+    <string name="setup_depth_test_limit">В демо-режиме доступна только глубина 2</string>
     <string name="setup_start">Подобрать пару</string>
     <string name="setup_generating_depth">Подбираем пару глубины %1$d…</string>
     <string name="setup_error_title">Не удалось создать партию</string>
@@ -204,6 +206,9 @@
     <string name="about_section_app">Приложение</string>
     <string name="about_row_app_version">Версия</string>
     <string name="about_row_pair_source">pairSource</string>
+    <string name="about_row_app_mode">Режим (appMode)</string>
+    <string name="about_app_mode_test">test — демо-данные без сети</string>
+    <string name="about_app_mode_prod">prod — TMDB / сервер</string>
     <string name="about_row_bank">Банк пар</string>
     <string name="about_value_no_bank">нет банка</string>
     <string name="about_row_sessions">Сессий в БД</string>

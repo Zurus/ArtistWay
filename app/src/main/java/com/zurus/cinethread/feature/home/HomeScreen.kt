@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
+import com.zurus.cinethread.BuildConfig
 import com.zurus.cinethread.R
 import com.zurus.cinethread.core.ui.UiState
 import com.zurus.cinethread.ui.components.CineThreadLogo
@@ -162,7 +163,11 @@ private fun StatusLine(state: UiState<HomeUiState>, onRetry: () -> Unit) {
                 StatusText(stringResource(R.string.home_checking), color = Muted)
             }
             is UiState.Content -> {
-                if (state.value.tmdbAvailable) {
+                if (BuildConfig.APP_MODE == "test") {
+                    NeoDot(ok = true)
+                    Spacer(Modifier.width(8.dp))
+                    StatusText(stringResource(R.string.home_demo_mode), color = Muted)
+                } else if (state.value.tmdbAvailable) {
                     NeoDot(ok = true)
                     Spacer(Modifier.width(8.dp))
                     StatusText(stringResource(R.string.home_tmdb_available), color = Ink)

@@ -31,6 +31,14 @@ import javax.inject.Singleton
 )
 object UiTestPairSourceModule {
 
+    /** D24: режим в UI-тестах — prod-путь не выбирается (модуль весь
+     * заменён), но биндинг нужен для сборки графа. */
+    @Suppress("FunctionOnlyReturningConstant")
+    @Provides
+    @Singleton
+    @com.zurus.cinethread.di.AppMode
+    fun provideAppMode(): String = "prod"
+
     @Provides
     @Singleton
     fun providePairSource(gamePairRepository: GamePairRepository): PairSource =

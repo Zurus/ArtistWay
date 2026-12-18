@@ -2408,3 +2408,56 @@ lint OK, assembleRelease OK (GATE: PASS).
 
 **Поведение.** Без изменений (чистый визуальный перенос); навигация,
 ViewModel'ы, домен и data-слой не тронуты.
+---
+
+### D24. Режимы test/prod (простые данные для проверки экранов) — 2026-12-17
+
+**Задача.** По плану (debugging.md «План (D22+)»): два режима работы —
+`test` (самые простые данные, только для проверки экранных форм,
+без сети) и `prod` (полноценное соединение с бэкендом — как сейчас
+TMDB/pairSource, в перспективе D25+). Решения пользователя 2026-12-17:
+`appMode` по умолчанию — `test`; статус Home — «покажи всё»; глубины
+3/4 в test — заглушка; экран Error в чеклисте — пропускается.
+
+**Что сделано.**
+1. **Переключатель** (build-level, по образцу `pairSource`):
+   `appMode` в `local.properties` → `BuildConfig.APP_MODE`
+   (`test`/`prod`, default `test`; неизвестное значение → `prod` +
+   warning в stdout сборки). Release-сборка — принудительно `prod`
+   (build.gradle.kts: поле в `debug` из свойства, в `release` —
+   литерал `prod`).
+2. **DI**: квалификатор `@AppMode` (`di/AppMode.kt`);
+   `PairSourceModule.provideAppMode()`; `providePairSource` — в
+   `test` → `DemoPairSource`, иначе прежний выбор по `PAIR_SOURCE`
+   (ядро `selectPairSource` не тронуто — тесты D8 валидны).
+   Новый `di/DataModeModule` — выбор `ActorRepository`/
+   `MovieRepository`/`DataAvailabilityChecker`: `test` →
+   `DemoRepository` (один объект, три контракта), `prod` → TMDB-
+   реализации. Room-хранилище партий и `GamePairRepository` —
+   режим не касается.
+3. **Демо-данные** (`data/demo/DemoData.kt`): 4 актёра, 3 фильма,
+   без фото (neo-плейсхолдеры). Пара глубины 2: 1 → «Фильм 1» → 2
+   (один переход, старт сразу даёт «Цель в шаге!»); актёр 3 —
+   тупик (единственный фильм, в касте только он — NO_OTHER_ACTORS);
+   актёр 4 — «лишний» в кастах. ID: актёры 1..4, фильмы 11..13
+   (на экране выбора «свой» фильм 11/12 отличим от чужих).
+4. **`DemoPairSource`**: глубина ≤ 2 — фиксированная пара; 3/4 —
+   `BudgetExceeded("demo: в тестовом режиме доступна только
+   глубина 2")` → экран ошибки с «Повторить» (заглушка).
+5. **UI**: Home — статус «Демо-режим: данные фиксированные, сети
+   нет» (зелёная точка, без «Повторить подключение»); GameSetup —
+   для глубин 3/4 в test другое предупреждение «В демо-режиме
+   доступна только глубина 2»; «О пользователе» — строка
+   «Режим (appMode)»: `test — демо-данные без сети` /
+   `prod — TMDB / сервер` (`DeviceInfo.appMode`).
+6. **Тесты**: `DemoPairSourceTest` (пара глубины 2; заглушка 3/4);
+   UI-тест-модули подменены: `UiTestRepositoriesModule` теперь
+   replaces [RepositoryModule, DataModeModule], `UiTestPairSourceModule`
+   добавляет `@AppMode="prod"` (детерминизм сценариев сохранён).
+
+**Проверка.** Гейт зелёный: тесты **252** (0 падений), detekt OK,
+lint OK, assembleRelease OK (GATE: PASS).
+
+**Принято / осталось.** Проход по всем 12 экранам в test-режиме
+на телефоне (чеклист в debugging.md) со скриншотами в `debugging/`;
+потом — коммит D24, D9-финал (смоук + тег `v0.1.0-mvp`), D25+.

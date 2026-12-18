@@ -1,5 +1,6 @@
 package com.zurus.cinethread.di
 
+import com.zurus.cinethread.data.demo.DemoRepository
 import com.zurus.cinethread.data.repository.ActorRepositoryImpl
 import com.zurus.cinethread.data.repository.GamePairRepositoryImpl
 import com.zurus.cinethread.data.repository.GameSessionRepositoryImpl
@@ -20,18 +21,16 @@ import javax.inject.Singleton
  * Привязки реализаций репозиториев к доменным контрактам
  * (docs/05_roadmap.md, Этап 2: три репозитория data layer,
  * Этап 3: GamePairRepository).
+ *
+ * D24 (docs/debugging.md): выбор между демо- и реальными
+ * [ActorRepository]/[MovieRepository]/[DataAvailabilityChecker]
+ * сделан в [DataModeModule] по `@AppMode` (test → [DemoRepository],
+ * prod → TMDB-реализации). Room-хранилище партий и генератор пары
+ * не зависят от режима.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindActorRepository(impl: ActorRepositoryImpl): ActorRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindMovieRepository(impl: MovieRepositoryImpl): MovieRepository
 
     @Binds
     @Singleton
@@ -40,8 +39,4 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindGamePairRepository(impl: GamePairRepositoryImpl): GamePairRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindDataAvailabilityChecker(impl: TmdbAvailabilityChecker): DataAvailabilityChecker
 }
